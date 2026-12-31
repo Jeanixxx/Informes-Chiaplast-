@@ -2,7 +2,7 @@
 
 **No desinstales la app ni aceptes una actualización que lo pida.** Todo vive en la tablet y desinstalar lo borra.
 
-Los pasos de cable todavía no se han probado en una tablet real. Los tres solo leen la app de trabajo.
+Los dos caminos por cable funcionaron en un Android 14 simulado. Todavía no se han probado en una tablet real. Los tres solo leen la app de trabajo.
 
 ## 1. Saber qué hay instalado
 
