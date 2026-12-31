@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const [vieja, prueba, siguiente, final] = process.argv.slice(2);
+const CABLE = process.env.PARTE === 'cable'; // la copia por cable corre aparte, en otro emulador
 const T = 'mx.chiaplast.mantenimiento', P = T + '.prueba';
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 28 }).toString().trim();
@@ -82,6 +83,7 @@ try {
   await espera(8000); // que localStorage llegue al disco
   ok(alarmas(T) >= 1, 'el recordatorio quedó programado en Android');
 
+  if (!CABLE) {
   /* 2. La versión final no entra encima, y no borra nada */
   const rech = intenta('install', '-r', final); ok(/INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i.test(rech), 'Android rechaza la versión final encima de la de hoy: ' + (rech.match(/INSTALL_FAILED\w*/) || ['firma distinta'])[0]);
   ok(await a.ev(LEER) === origen, 'el rechazo no toca los datos');
@@ -90,15 +92,17 @@ try {
   await a.ev(readFileSync('herramientas/rescate-informes.js', 'utf8')); await espera(500);
   const partes = descargas().filter(x => /^Rescate_/.test(x)).sort(); ok(partes.length >= 2, 'el guion de rescate dejó ' + partes.length + ' archivos en Descargas');
   const rescate = partes.map(leer).join('');
-  ok(await a.ev(LEER) === origen, 'el rescate no cambió la app de hoy'); a.cerrar();
+  ok(await a.ev(LEER) === origen, 'el rescate no cambió la app de hoy'); a.cerrar(); var rescateListo = rescate;
+  }
 
   /* 4. La de prueba se instala al lado y la reconoce */
   adb('install', prueba); await permisos(P); let p = await abrir(P); await p.lista();
   await p.ev("root('tools')"); const otra = await p.ev("$('otraApp').textContent"); ok(/firma distinta/i.test(otra), 'la de prueba se instala al lado y reconoce a la de hoy: ' + otra);
   ok(/1\.1\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
 
+  if (!CABLE) {
   /* 5. Restaurar el rescate */
-  const vista = await cargar(p, rescate); ok(/Folios del historial0 aquí · 3 en el archivo/.test(vista), 'enseña los conteos antes de restaurar: ' + vista.slice(0, 160));
+  const vista = await cargar(p, rescateListo); ok(/Folios del historial0 aquí · 3 en el archivo/.test(vista), 'enseña los conteos antes de restaurar: ' + vista.slice(0, 160));
   await p.ev('window.__antes=1;restaurar();1'); await esperaMenu(p); await espera(1500);
   ok(p.avisos.some(x => /Respaldo restaurado/.test(x)), 'avisa que terminó');
   ok(await p.ev(LEER) === origen, 'mismos datos que en la app de hoy, letra por letra');
@@ -152,12 +156,18 @@ try {
   const previo = await p.ev(LEER); await espera(6000); p.cerrar(); adb('install', '-r', siguiente); p = await abrir(P); await p.lista(); await p.ev("root('tools')");
   ok(/1\.1\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
   ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor'); p.cerrar();
+  }
 
+  if (CABLE) {
+  p.cerrar();
   /* 11. Copia directa con cable (lo que hace copiar-a-prueba.bat) */
   adb('shell', 'input', 'keyevent', 'HOME'); await espera(1000); adb('shell', 'am', 'kill', T);
-  const tar = execFileSync('adb', ['exec-out', 'run-as', T, 'sh', '-c', '"tar cf - app_webview files 2>/dev/null"'], { maxBuffer: 1 << 29 }); writeFileSync('/tmp/copia.tar', tar); info('copia por cable: ' + (tar.length / 1e6).toFixed(1) + ' MB');
+  info('carpeta: ' + intenta('shell', `run-as ${T} ls -la . app_webview files`).slice(0, 1500).replace(/\n/g, ' ¦ '));
+  for (const q of ['tar cf - app_webview files', 'tar -c app_webview files', 'tar -cf - app_webview files', "sh -c 'tar cf - app_webview files'"]) { const x = spawnSync('adb', ['shell', '-T', `run-as ${T} ${q}`], { maxBuffer: 1 << 29 }); info(q + ' → ' + x.stdout.length + ' bytes, código ' + x.status + ', ' + x.stderr.toString().slice(0, 300)); }
+  const tar = execFileSync('adb', ['exec-out', `run-as ${T} tar -c app_webview files`], { maxBuffer: 1 << 29 }); writeFileSync('/tmp/copia.tar', tar); info('copia por cable: ' + (tar.length / 1e6).toFixed(1) + ' MB');
   cerrar(P); adb('push', '/tmp/copia.tar', '/data/local/tmp/chiaplast-copia.tar'); adb('shell', 'run-as', P, 'rm', '-rf', 'app_webview', 'files'); adb('shell', 'run-as', P, 'tar', 'xf', '/data/local/tmp/chiaplast-copia.tar');
   p = await abrir(P); await p.lista(); ok(await p.ev(LEER) === origen, 'la copia directa abre en la de prueba con los mismos datos'); ok(suma(P, 'evidence_1700000000001.jpg') === suma(T, 'evidence_1700000000001.jpg'), 'y la misma foto'); p.cerrar();
+  }
 
   /* 12. La app de hoy quedó intacta, y la final abre en un equipo limpio */
   a = await abrir(T); await a.lista(); ok(await a.ev(LEER) === origen, 'después de todo, la app de hoy sigue igual'); ok(alarmas(T) >= 1, 'y con su recordatorio'); a.cerrar();
