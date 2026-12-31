@@ -64,14 +64,14 @@ async function recorrerRenglones(archivos,hacer){
       if(t)trozos.push(t);
     }
   }
-  const resto=trozos.join('');if(resto)await hacer(resto,true);
+  const resto=trozos.join('');if(resto)await hacer(resto);
 }
 async function revisarRespaldo(lista){
   const archivos=[...lista].sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0),s=N.sumador();
   const d={claves:{},fotos:[],notas:[]},ev=new Set();let inicio=null,fin=null,faltan=0;
   const mal=()=>{throw new Error(RESPALDO_MALO)};
-  await recorrerRenglones(archivos,(l,sinCierre)=>{
-    if(fin||sinCierre)mal();
+  await recorrerRenglones(archivos,l=>{
+    if(fin)mal();
     let o;try{o=JSON.parse(l)}catch(e){mal()}
     if(!o||typeof o!=='object')mal();
     if(!inicio){

@@ -75,7 +75,7 @@ const clonar=async(dev)=>{ // copia exacta de la tablet
   const probarMalo=async(buf,que)=>{const t=await elegir(c,...[].concat(buf));assert.ok(/No se cambió nada/.test(t),que+': '+t.slice(0,90));assert.equal(c.ev('respaldoListo'),null);malos++};
   const L=f.b.length;
   for(let i=0;i<40;i++)await probarMalo(archivo(f.b.subarray(0,Math.floor(L*i/40))),'cortado '+i+'/40');
-  for(const q of [1,2,10,60,90,140])await probarMalo(archivo(f.b.subarray(0,L-q)),'cortado a '+q+' del final');
+  for(const q of [2,3,10,60,90,140])await probarMalo(archivo(f.b.subarray(0,L-q)),'cortado a '+q+' del final');
   let paso=Math.max(1,Math.floor(L/300));
   for(let i=3;i<L;i+=paso){const x=Buffer.from(f.b);x[i]=x[i]===0x41?0x42:0x41;if(x.equals(f.b))continue;await probarMalo(archivo(x),'byte '+i+' cambiado')}
   const lin=f.b.toString().split('\n');

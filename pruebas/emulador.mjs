@@ -9,6 +9,7 @@ const [vieja, prueba, siguiente, final] = process.argv.slice(2);
 const T = 'mx.chiaplast.mantenimiento', P = T + '.prueba';
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 28 }).toString().trim();
+const leer = x => execFileSync('adb', ['exec-out', 'cat', '/sdcard/Download/Chiaplast/' + x], { maxBuffer: 1 << 28 }).toString();
 const intenta = (...a) => { const r = spawnSync('adb', a); return (r.stdout + '' + r.stderr).trim(); };
 let n = 0; const ok = (c, m) => { if (!c) throw new Error('FALLA: ' + m); n++; console.log('ok   ' + m); };
 const info = m => console.log('info ' + m);
@@ -82,7 +83,7 @@ try {
   /* 3. Rescate por consola */
   await a.ev(readFileSync('herramientas/rescate-informes.js', 'utf8')); await espera(500);
   const partes = descargas().filter(x => /^Rescate_/.test(x)).sort(); ok(partes.length >= 2, 'el guion de rescate dejó ' + partes.length + ' archivos en Descargas');
-  const rescate = partes.map(x => adb('exec-out', 'cat', '/sdcard/Download/Chiaplast/' + x)).join('');
+  const rescate = partes.map(leer).join('');
   ok(await a.ev(LEER) === origen, 'el rescate no cambió la app de hoy'); a.cerrar();
 
   /* 4. La de prueba se instala al lado y la reconoce */
@@ -91,7 +92,7 @@ try {
   ok(/1\.1\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
 
   /* 5. Restaurar el rescate */
-  const vista = await cargar(p, rescate); ok(/Folios del historial0 aquí · 3 en el archivo/.test(vista), 'enseña los conteos antes de restaurar');
+  const vista = await cargar(p, rescate); ok(/Folios del historial0 aquí · 3 en el archivo/.test(vista), 'enseña los conteos antes de restaurar: ' + vista.slice(0, 160));
   await p.ev('window.__antes=1;restaurar();1'); await esperaMenu(p); await espera(1500);
   ok(p.avisos.some(x => /Respaldo restaurado/.test(x)), 'avisa que terminó');
   ok(await p.ev(LEER) === origen, 'mismos datos que en la app de hoy, letra por letra');
@@ -103,7 +104,7 @@ try {
 
   /* 7. Respaldar desde la app */
   await p.ev("root('tools');respaldar()"); const mio = descargas().find(x => /^Respaldo_Informes_/.test(x)); ok(!!mio, 'Respaldar deja el archivo en Descargas: ' + mio);
-  const texto = adb('exec-out', 'cat', '/sdcard/Download/Chiaplast/' + mio) + '\n'; writeFileSync('/tmp/respaldo.json', texto);
+  const texto = leer(mio); writeFileSync('/tmp/respaldo.json', texto);
   ok(texto.length > 5.5e6 && /"t":"fin"/.test(texto.slice(-200)), 'completo: ' + (texto.length / 1e6).toFixed(1) + ' MB');
 
   /* 8. El botón Restaurar abre el selector de Android y lee el archivo elegido */
