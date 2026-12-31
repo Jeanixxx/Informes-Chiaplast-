@@ -31,6 +31,7 @@ function show(id){
   if(id==='menu'){renderRecent();renderHomeFollowup();renderSavedPreventiveDraftCount()}
   if(id==='preventiveDrafts')renderSavedPreventiveDrafts();
   if(id==='specialWorks')specialRender();
+  if(id==='tools')renderRespaldo();
   if(id==='preventiveBoard')renderPmBoard();
   if(id==='weeklyCalendar')renderWeekly();
   if(id==='preventiveCalendar')renderPreventiveCalendar();
@@ -468,12 +469,12 @@ function renderRecent(targetId='recent',searchId='historySearch'){
 }
 
 /* Inicio: splash visible y restauración de sesión coherente */
-const storageReady=runStorageMigrations().catch(()=>{});
+const storageReady=recuperarRestauracion().then(runStorageMigrations).catch(()=>{});
 syncAppState();
 Promise.all([storageReady,new Promise(r=>setTimeout(r,1500))]).then(()=>{
   syncAppState();
   root(AppState.session?'menu':'login');
-  purgeExpiredNotes().catch(()=>{});
+  revisarRespaldoAlAbrir().catch(()=>{}).then(()=>purgeExpiredNotes()).catch(()=>{});
 });
 setInterval(()=>{if(!document.hidden)purgeExpiredNotes().catch(()=>{})},60*60*1000);
 

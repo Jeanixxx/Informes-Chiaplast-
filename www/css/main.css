@@ -1160,3 +1160,8 @@ button:not(.parts-remove),.kanban-actions button,.reminder-actions .btn{min-heig
   .app.drawer-open .screen .body{overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){.app.has-chrome .app-sidebar,.app.has-chrome .app-topbar,.app.has-chrome .screen{transition:none!important}}
+
+/* Conteo del respaldo en Herramientas */
+.respaldo-conteo{margin:8px 0;border-top:1px solid var(--line)}
+.respaldo-conteo>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:8px 4px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}
+.respaldo-conteo b{font-variant-numeric:tabular-nums}

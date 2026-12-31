@@ -19,13 +19,13 @@ function scheduleNativeReminder(item){
 }
 function syncNativeReminders(){
   if(!Bridge.has('scheduleReminder'))return;
-  loadReminders().forEach(item=>{
+  for(const item of loadReminders()){
     const due=Date.parse(item.due);
     if(item.status!=='done'&&!item.notified&&item.date&&item.time&&Number.isFinite(due)&&due>Date.now()){
-      const result=scheduleNativeReminder(item);
-      if(result==='permission_required')toast('Autoriza las alarmas exactas en Ajustes para recibir avisos puntuales.');
+      /* Sin el permiso, cada intento abriría otra vez Ajustes: basta uno. Al concederlo, onResume los programa todos. */
+      if(scheduleNativeReminder(item)==='permission_required'){toast('Autoriza las alarmas exactas en Ajustes para recibir avisos puntuales.');break}
     }
-  });
+  }
 }
 window.syncNativeReminders=syncNativeReminders;
 window.openReminderFromNotification=function(id){
