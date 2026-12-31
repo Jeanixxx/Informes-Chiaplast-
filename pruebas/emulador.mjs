@@ -1,0 +1,159 @@
+// Prueba completa en un Android simulado (emulador). La corre .github/workflows/pruebas.yml.
+// Uso: node pruebas/emulador.mjs vieja.apk prueba.apk prueba-siguiente.apk final.apk
+// Maneja la app por la consola de su WebView (compilaciones de depuración) y revisa el resultado desde fuera con adb.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const [vieja, prueba, siguiente, final] = process.argv.slice(2);
+const T = 'mx.chiaplast.mantenimiento', P = T + '.prueba';
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 28 }).toString().trim();
+const intenta = (...a) => { const r = spawnSync('adb', a); return (r.stdout + '' + r.stderr).trim(); };
+let n = 0; const ok = (c, m) => { if (!c) throw new Error('FALLA: ' + m); n++; console.log('ok   ' + m); };
+const info = m => console.log('info ' + m);
+
+function permisos(p) { intenta('shell', 'pm', 'grant', p, 'android.permission.POST_NOTIFICATIONS'); intenta('shell', 'appops', 'set', p, 'SCHEDULE_EXACT_ALARM', 'allow'); }
+const cerrar = p => adb('shell', 'am', 'force-stop', p);
+async function abrir(p) {
+  adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity');
+  for (let i = 0; i < 60; i++) {
+    await espera(500);
+    const pid = intenta('shell', 'pidof', p); if (!/^\d+$/.test(pid)) continue;
+    intenta('forward', 'tcp:9333', 'localabstract:webview_devtools_remote_' + pid);
+    try {
+      const pag = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.type === 'page' && /index\.html/.test(x.url));
+      if (pag) return conectar(pag.webSocketDebuggerUrl, pid);
+    } catch {}
+  }
+  return null;
+}
+async function conectar(url, pid) {
+  const ws = new WebSocket(url); await new Promise((s, m) => { ws.onopen = s; ws.onerror = m; });
+  let id = 0; const pend = new Map(), avisos = [];
+  const mandar = (method, params = {}) => new Promise((s, m) => { pend.set(++id, [s, m]); ws.send(JSON.stringify({ id, method, params })); });
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.id && pend.has(d.id)) { const [s, m] = pend.get(d.id); pend.delete(d.id); d.error ? m(new Error(d.error.message)) : s(d.result); }
+    else if (d.method === 'Page.javascriptDialogOpening') { avisos.push(d.params.message); mandar('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); }
+  };
+  ws.onclose = () => { pend.forEach(([, m]) => m(new Error('cerrada'))); pend.clear(); };
+  await mandar('Page.enable');
+  const ev = async (expression) => { const r = await mandar('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const lista = async () => { for (let i = 0; i < 80; i++) { try { const s = await ev("(document.querySelector('.screen.active')||{}).id"); if (s === 'login') await ev('signIn()'); if (s === 'menu') return; } catch {} await espera(250); } throw new Error('la app no llegó al menú'); };
+  return { ev, avisos, lista, pid, cerrar: () => ws.close() };
+}
+const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion)/.test(k))o[k]=localStorage.getItem(k)}
+  const b=(n,s)=>new Promise((ok,mal)=>{const r=indexedDB.open(n,1);r.onsuccess=()=>{const q=r.result.transaction(s).objectStore(s).getAll();q.onsuccess=()=>{r.result.close();ok(q.result)}};r.onerror=()=>mal(r.error)});
+  const orden=x=>Object.fromEntries(Object.entries(x).sort());return JSON.stringify([orden(o),await b('chiaplast-parts-photos-v1','photos'),await b('chiaplast-notes-v1','notes')])})()`;
+const SEMBRAR = marca => `(async()=>{const h=new Date().toISOString();
+  localStorage.setItem('mtto_hist',JSON.stringify([1,2,3].map(i=>({id:'MTTO-2026-0000'+i,folio:'MTTO-2026-0000'+i,a:'DIM',m:'BM-1',w:'hoy',n:'${marca}',k:'preventive',rows:[['Área','á é ñ 😀 "x"',2]]}))));
+  localStorage.setItem('mtto_folio_counter_v1','3');localStorage.setItem('mtto_folio_year_v1',String(new Date().getFullYear()));
+  localStorage.setItem('mtto_draft_DIM_BM-1',JSON.stringify({v:2,flow:'preventive',code:'DIM',area:'DIM',machine:'BM-1',updated:Date.now(),fields:{pmObservations:'${marca}'},choices:{},ext:{},signatures:{ccm:'FF00'.repeat(900),responsable:'',production:''},release:{status:'in_progress',machineStatus:'',comments:''}}));
+  localStorage.setItem('mtto_preventive_drafts',JSON.stringify([{key:'mtto_draft_DIM_BM-1',area:'DIM',code:'DIM',machine:'BM-1',updated:Date.now(),status:'in_progress'}]));
+  localStorage.setItem('mtto_kanban',JSON.stringify([{id:'k1',title:'${marca}',status:'todo'}]));
+  const f='data:image/jpeg;base64,'+btoa('${marca}'.repeat(9000));
+  const db=await openPartsPhotosDB();await new Promise((s,m)=>{const t=db.transaction('photos','readwrite');for(let i=0;i<4;i++)t.objectStore('photos').put({key:'parts-photos-DIM_BM-'+i,photos:[f,f],updated:1});t.oncomplete=s;t.onerror=m});db.close();
+  await notesPut({id:'n1',title:'Nota ${marca}',text:'línea',area:'DIM',machine:'BM-1',created:Date.now(),expires:Date.now()+2.5e9,photos:['https://appassets.androidplatform.net/evidence/evidence_1700000000001.jpg']});
+  root('reminders');$('reminderText').value='Aviso ${marca}';const d=new Date(Date.now()+3*864e5);$('reminderDate').value=d.toISOString().slice(0,10);$('reminderTime').value='08:00';addReminder();root('menu');return 1})()`;
+function foto(p, nombre, mb) {
+  const b = Buffer.alloc(mb * 1024 * 1024, nombre.length + mb); b.set([0xff, 0xd8, 0xff]); for (let i = 3; i < b.length; i += 997) b[i] = (i * 31) & 255;
+  execFileSync('adb', ['shell', `run-as ${p} sh -c 'mkdir -p files/evidence; cat > files/evidence/${nombre}'`], { input: b, maxBuffer: 1 << 28 }); return b;
+}
+const suma = (p, nombre) => intenta('shell', `run-as ${p} sha256sum files/evidence/${nombre}`).split(' ')[0];
+const descargas = () => intenta('shell', 'ls', '/sdcard/Download/Chiaplast/').split(/\s+/).filter(x => /json$/.test(x));
+const alarmas = p => (intenta('shell', 'dumpsys', 'alarm').match(new RegExp(`RTC_WAKEUP[^\\n]*${p.replace(/\./g, '\\.')}[}\\s]`, 'g')) || []).length;
+const cargar = async (a, texto, nombre = 'r.json') => { await a.ev('window.__p=[];1'); for (let i = 0; i < texto.length; i += 1 << 20) await a.ev(`__p.push(${JSON.stringify(texto.slice(i, i + (1 << 20)))}),1`); return a.ev(`(async()=>{root('tools');await elegirRespaldo({files:[new File(__p,${JSON.stringify(nombre)})],value:''});return $('respaldoDetalle').textContent})()`); };
+const esperaMenu = async a => { for (let i = 0; i < 120; i++) { await espera(250); try { if (await a.ev("document.querySelector('.screen.active').id==='menu'&&!window.__antes")) return; } catch {} } throw new Error('no volvió al menú'); };
+
+try {
+  info('Android ' + adb('shell', 'getprop', 'ro.build.version.release') + ', WebView ' + (intenta('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0]);
+  /* 1. La app de hoy, con datos */
+  adb('install', vieja); permisos(T); let a = await abrir(T);
+  ok(!!a, 'la consola de Chrome sí entra a una app de depuración como la de hoy, sin cambiarle nada');
+  await a.lista(); const b1 = foto(T, 'evidence_1700000000001.jpg', 4); await a.ev(SEMBRAR('ORIGEN')); const origen = await a.ev(LEER);
+  await espera(8000); // que localStorage llegue al disco
+  ok(alarmas(T) >= 1, 'el recordatorio quedó programado en Android');
+
+  /* 2. La versión final no entra encima, y no borra nada */
+  const rech = intenta('install', '-r', final); ok(/INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i.test(rech), 'Android rechaza la versión final encima de la de hoy: ' + (rech.match(/INSTALL_FAILED\w*/) || ['firma distinta'])[0]);
+  ok(await a.ev(LEER) === origen, 'el rechazo no toca los datos');
+
+  /* 3. Rescate por consola */
+  await a.ev(readFileSync('herramientas/rescate-informes.js', 'utf8')); await espera(500);
+  const partes = descargas().filter(x => /^Rescate_/.test(x)).sort(); ok(partes.length >= 2, 'el guion de rescate dejó ' + partes.length + ' archivos en Descargas');
+  const rescate = partes.map(x => adb('exec-out', 'cat', '/sdcard/Download/Chiaplast/' + x)).join('');
+  ok(await a.ev(LEER) === origen, 'el rescate no cambió la app de hoy'); a.cerrar();
+
+  /* 4. La de prueba se instala al lado y la reconoce */
+  adb('install', prueba); permisos(P); let p = await abrir(P); await p.lista();
+  await p.ev("root('tools')"); const otra = await p.ev("$('otraApp').textContent"); ok(/firma distinta/i.test(otra), 'la de prueba se instala al lado y reconoce a la de hoy: ' + otra);
+  ok(/1\.1\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
+
+  /* 5. Restaurar el rescate */
+  const vista = await cargar(p, rescate); ok(/Folios del historial0 aquí · 3 en el archivo/.test(vista), 'enseña los conteos antes de restaurar');
+  await p.ev('window.__antes=1;restaurar();1'); await esperaMenu(p); await espera(1500);
+  ok(p.avisos.some(x => /Respaldo restaurado/.test(x)), 'avisa que terminó');
+  ok(await p.ev(LEER) === origen, 'mismos datos que en la app de hoy, letra por letra');
+  ok(suma(P, 'evidence_1700000000001.jpg') === suma(T, 'evidence_1700000000001.jpg') && suma(P, 'evidence_1700000000001.jpg').length === 64, 'misma foto de 4 MB, byte por byte');
+  ok(alarmas(P) >= 1, 'el recordatorio quedó programado en la app nueva');
+
+  /* 6. Apagón justo después de restaurar */
+  cerrar(P); p = await abrir(P); await p.lista(); ok(await p.ev(LEER) === origen, 'cerrada a la fuerza y vuelta a abrir: siguen iguales');
+
+  /* 7. Respaldar desde la app */
+  await p.ev("root('tools');respaldar()"); const mio = descargas().find(x => /^Respaldo_Informes_/.test(x)); ok(!!mio, 'Respaldar deja el archivo en Descargas: ' + mio);
+  const texto = adb('exec-out', 'cat', '/sdcard/Download/Chiaplast/' + mio) + '\n'; writeFileSync('/tmp/respaldo.json', texto);
+  ok(texto.length > 5.5e6 && /"t":"fin"/.test(texto.slice(-200)), 'completo: ' + (texto.length / 1e6).toFixed(1) + ' MB');
+
+  /* 8. El botón Restaurar abre el selector de Android y lee el archivo elegido */
+  await p.ev("$('respaldoDetalle').innerHTML='';$('restaurarBtn').click();1"); await espera(4000);
+  let tocado = false;
+  for (let i = 0; i < 6 && !tocado; i++) {
+    intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); const x = intenta('shell', 'cat', '/sdcard/v.xml');
+    const m = x.match(/text="Respaldo_Informes_[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (i === 0) ok(/documentsui/.test(x), 'el botón Restaurar abre el selector de archivos de Android');
+    if (m) { adb('shell', 'input', 'tap', String((+m[1] + +m[3]) >> 1), String((+m[2] + +m[4]) >> 1)); tocado = true; } else { adb('shell', 'input', 'swipe', '500', '1400', '500', '700'); await espera(1200); }
+  }
+  if (tocado) {
+    let t = ''; for (let i = 0; i < 40 && !/en el archivo/.test(t); i++) { await espera(500); t = await p.ev("$('respaldoDetalle').textContent"); }
+    ok(/Folios del historial3 aquí · 3 en el archivo/.test(t), 'y lee el archivo que se tocó'); await p.ev('cancelarRestaurar()');
+  } else { info('el selector abrió, pero no encontré el archivo en su primera pantalla: elegirlo a mano queda sin probar'); adb('shell', 'input', 'keyevent', 'BACK'); await espera(1500); }
+
+  /* 9. Cortes de verdad: Android mata el proceso a distintos tiempos de la restauración */
+  await p.ev(SEMBRAR('DESTINO')); foto(P, 'evidence_1700000000001.jpg', 3); await espera(9000);
+  const destino = await p.ev(LEER); ok(destino !== origen, 'la app nueva tiene otros datos antes del corte');
+  const respDestino = await p.ev("(async()=>{const t=[];await N.exportar(x=>{t.push(x)},{});return t.join('')})()");
+  const sinR = s => s.replace(/evidence_1700000000001_r\d+/g, 'evidence_1700000000001'), res = { antes: 0, nuevo: 0 };
+  const restaurarTodo = async t => { await cargar(p, t); const t0 = Date.now(); await p.ev('window.__antes=1;restaurar();1'); await esperaMenu(p); return Date.now() - t0; };
+  const dur = await restaurarTodo(texto); info('restaurar tarda ' + dur + ' ms con ' + (texto.length / 1e6).toFixed(1) + ' MB'); ok(sinR(await p.ev(LEER)) === origen, 'restaurar encima de otros datos deja lo del archivo');
+  await restaurarTodo(respDestino); ok(await p.ev(LEER) === destino, 'y se puede regresar a los de antes');
+  for (let i = 1; i <= 16; i++) {
+    await cargar(p, texto); p.ev('window.__antes=1;restaurar();1').catch(() => {}); await espera(Math.round(dur * i / 15));
+    adb('shell', `run-as ${P} kill -9 ${p.pid}`); await espera(700); p = await abrir(P); await p.lista(); await espera(600);
+    const e = await p.ev(LEER), q = e === destino ? 'antes' : sinR(e) === origen ? 'nuevo' : null;
+    if (!q) { writeFileSync('/tmp/mezcla.json', JSON.stringify({ e, destino, origen })); throw new Error('FALLA: corte ' + i + ': datos mezclados'); }
+    res[q]++;
+    assert.equal(await p.ev("(async()=>{let n=0;for(const x of N.evidencias(await N.leerTodo())){const r=await fetch(N.URL_EVIDENCIA+x);if(!r.ok||!(await r.blob()).size)n++}return n})()"), 0, 'fotos sin archivo');
+    if (q === 'nuevo') await restaurarTodo(respDestino);
+  }
+  ok(res.antes + res.nuevo === 16, 'proceso matado en 16 momentos: ' + res.antes + ' quedaron como antes, ' + res.nuevo + ' completos, 0 mezclados');
+  const cod = await p.ev("(async()=>{const r=await fetch('https://appassets.androidplatform.net/evidence/evidence_999.jpg').catch(e=>({status:'error '+e.message}));return String(r.status)})()"); info('foto que no existe: responde ' + cod); ok(cod === '404', 'una foto que ya no está se distingue de una que no se deja leer');
+
+  /* 10. Actualizar encima con la misma firma */
+  const previo = await p.ev(LEER); await espera(6000); p.cerrar(); adb('install', '-r', siguiente); p = await abrir(P); await p.lista(); await p.ev("root('tools')");
+  ok(/1\.1\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
+  ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor'); p.cerrar();
+
+  /* 11. Copia directa con cable (lo que hace copiar-a-prueba.bat) */
+  adb('shell', 'input', 'keyevent', 'HOME'); await espera(1000); adb('shell', 'am', 'kill', T);
+  const tar = execFileSync('adb', ['exec-out', 'run-as', T, 'sh', '-c', '"tar cf - app_webview files 2>/dev/null"'], { maxBuffer: 1 << 29 }); writeFileSync('/tmp/copia.tar', tar); info('copia por cable: ' + (tar.length / 1e6).toFixed(1) + ' MB');
+  cerrar(P); adb('push', '/tmp/copia.tar', '/data/local/tmp/chiaplast-copia.tar'); adb('shell', 'run-as', P, 'rm', '-rf', 'app_webview', 'files'); adb('shell', 'run-as', P, 'tar', 'xf', '/data/local/tmp/chiaplast-copia.tar');
+  p = await abrir(P); await p.lista(); ok(await p.ev(LEER) === origen, 'la copia directa abre en la de prueba con los mismos datos'); ok(suma(P, 'evidence_1700000000001.jpg') === suma(T, 'evidence_1700000000001.jpg'), 'y la misma foto'); p.cerrar();
+
+  /* 12. La app de hoy quedó intacta, y la final abre en un equipo limpio */
+  a = await abrir(T); await a.lista(); ok(await a.ev(LEER) === origen, 'después de todo, la app de hoy sigue igual'); ok(alarmas(T) >= 1, 'y con su recordatorio'); a.cerrar();
+  adb('uninstall', T); adb('install', final); permisos(T); adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); await espera(9000);
+  intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); ok(/Continuar|Chiaplast/.test(intenta('shell', 'cat', '/sdcard/v.xml')), 'la versión final firmada abre'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/final.png']);
+  console.log('\n' + n + ' comprobaciones en Android OK'); process.exit(0);
+} catch (e) { console.error(e); spawnSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/falla.png; adb logcat -d -t 400 > /tmp/logcat.txt']); process.exit(1); }

@@ -1,0 +1,11 @@
+# Nunca al repositorio: llaves, respaldos y copias de tablets
+*.jks
+*.keystore
+*.tar
+Respaldo_*.json
+Rescate_*.json
+Antes_de_restaurar_*.json
+.gradle/
+build/
+local.properties
+node_modules/

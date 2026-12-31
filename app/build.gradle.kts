@@ -45,7 +45,7 @@ android {
         getByName("debug") {
             applicationIdSuffix = ".prueba"
             versionNameSuffix = "-prueba"
-            manifestPlaceholders["appLabel"] = "Chiaplast Prueba"
+            manifestPlaceholders["appLabel"] = "Informes Prueba"
         }
         getByName("release") {
             isMinifyEnabled = false

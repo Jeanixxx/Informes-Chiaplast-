@@ -16,7 +16,7 @@ Proyecto Android Studio con Kotlin + WebView, sin Capacitor. La interfaz se toma
 ## Compilación automática
 La acción de GitHub `Build Android APK` entrega dos cosas distintas:
 
-- `PRUEBA-se-instala-aparte-apk`: se llama **Chiaplast Prueba**, tiene su propio icono y sus propios datos. Sirve para probar junto a la app de trabajo sin tocarla. Cada compilación trae una llave distinta, así que no se actualiza encima.
+- `PRUEBA-se-instala-aparte-apk`: se llama **Informes Prueba**, tiene su propio icono y sus propios datos. Sirve para probar junto a la app de trabajo sin tocarla. Cada compilación trae una llave distinta, así que no se actualiza encima.
 - `chiaplast-android-release-apk`: la versión final. Solo sale si están los cuatro secretos de la llave fija. Los pasos están en `herramientas/FIRMA.md`.
 
 La versión se cambia en un solo lugar, `appVersion` en `app/build.gradle.kts`, y solo sube.

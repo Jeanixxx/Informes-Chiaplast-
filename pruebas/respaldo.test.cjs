@@ -123,6 +123,29 @@ const clonar=async(dev)=>{ // copia exacta de la tablet
   {const X=await clonar(D);const x=await boot(X,{now:AHORA});await elegir(x,archivo(f.b,f.name));X.espacio=5000;x.ev('restaurar()');await x.sleep(150);ok(/No se cambió nada/.test(detalle(x))&&!x.recargas,'sin espacio para la copia previa, no empieza');igual(await estado(x),ed,'y todo sigue igual');
    const g=await respaldar(x);ok(!g&&/No se hizo el respaldo/.test(detalle(x)),'sin espacio, respaldar lo dice y no deja archivo a medias');x.close()}
 
+  /* 3b. Dos restauraciones seguidas, con cortes en la segunda */
+  {const {X,x}=await intento(()=>{});x.close();const y=await reabrir(X);const uno=await estado(y);
+   const co=X.descargas.find(z=>/^Antes_de_restaurar_/.test(z.name));y.close();let r2={antes:0,nuevo:0};
+   for(let k=1;k<=60;k++){const Z=await clonar(X);Z.quieto=true;const z=await boot(Z,{now:AHORA,wait:120});await elegir(z,archivo(co.b,co.name));Z.quieto=false;Z.paso=0;Z.golpe=k;z.ev('restaurar()');
+     for(let i=0;i<400&&!z.recargas&&!Z.muerto;i++)await z.sleep(3);const fin=!!z.recargas;z.close();Z.golpe=0;const w=await reabrir(Z),e=await estado(w);
+     const m=[uno,ed].findIndex(q=>{try{assert.deepEqual(e,q);return true}catch(_){return false}});assert.ok(m>=0,'segunda restauración, golpe '+k+': mezclado');r2[m?'nuevo':'antes']++;w.close();if(fin)break}
+   ok(r2.antes>10&&r2.nuevo>=1,'dos restauraciones seguidas con corte en la segunda: '+r2.antes+' como antes, '+r2.nuevo+' completa, 0 mezcladas')}
+  /* 3c. Algo se guarda mientras se copian las fotos; y la app queda tapada */
+  {const X=await clonar(D);const x=await boot(X,{now:AHORA});await elegir(x,archivo(f.b,f.name));const o=x.w.ChiaplastNative.evidenceFinish;let tapada=null;
+   x.w.ChiaplastNative.evidenceFinish=()=>{tapada=!x.$('respaldoTapa').hidden;x.w.localStorage.setItem('mtto_kanban','[{"id":"z","title":"Capturada"}]');return o()};
+   x.ev('restaurar()');for(let i=0;i<200&&x.ev('respaldoOcupado');i++)await x.sleep(5);
+   ok(tapada===true&&x.$('respaldoTapa').hidden,'la app se tapa mientras restaura y se destapa al terminar');
+   ok(!x.recargas&&/Algo se guardó/.test(detalle(x))&&x.w.localStorage.getItem('mtto_kanban').includes('Capturada'),'si algo se guardó mientras tanto, no restaura y no lo pierde');x.close()}
+  /* 3d. Una foto que está pero no se deja leer detiene el respaldo */
+  {const X=await clonar(D);const x=await boot(X,{now:AHORA});const o=x.w.fetch;let v=0;x.w.fetch=u=>String(u).includes('/evidence/')&&v++<2?Promise.reject(new Error('red')):o(u);
+   const g=await respaldar(x);for(let i=0;i<300&&x.ev('respaldoOcupado');i++)await x.sleep(5);ok(X.descargas.length===1,'una falla pasajera al leer una foto se reintenta');ok(!/ya no estaban/.test(detalle(x)),'y no la da por perdida');
+   const n0=X.descargas.length;x.w.fetch=u=>String(u).includes('/evidence/')?Promise.reject(new Error('red')):o(u);x.click('Respaldar');for(let i=0;i<600&&x.ev('respaldoOcupado');i++)await x.sleep(5);
+   ok(X.descargas.length===n0&&/No se hizo el respaldo.*No se pudo leer/.test(detalle(x)),'si sigue sin leerse, no hay respaldo a medias y lo dice');x.close()}
+  /* 3e. Sin espacio para terminar: no se entra a la app con datos a medias */
+  {const {X,x}=await intento(X=>{X.golpe=14});x.close();X.golpe=0;const y=await boot(X,{now:AHORA,wait:200,noLogin:true,vueltas:3});
+   ok(!y.$('respaldoTapa').hidden&&/Reintentar/.test(y.$('respaldoTapa').textContent)&&y.scr()==='splash','con una restauración que no puede terminar, la app se queda en Reintentar');y.close();
+   const z=await reabrir(X);await cual(z,'tras reintentar');z.close()}
+
   /* 4. Foto con el mismo nombre y otro contenido */
   {const E=new Device(0),e=await boot(E,{now:AHORA});e.ev('takeX=1');const nom=[...A.evidencia.keys()].find(k=>f.b.includes(k)),otra=Buffer.from('otra foto distinta');E.evidencia.set(nom,otra);
    await elegir(e,archivo(f.b,f.name));e.click('Restaurar este respaldo');for(let i=0;i<300&&!e.recargas;i++)await e.sleep(5);e.close();const y=await reabrir(E);

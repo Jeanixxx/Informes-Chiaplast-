@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface fun evidenceBegin(name: String): String {
             evidenceCancel()
-            if (!name.matches(Regex("evidence_[A-Za-z0-9._-]+"))) return "error"
+            if (!name.matches(Regex("evidence_[A-Za-z0-9._*+-]+"))) return "error"
             return try {
                 evidenceStream = FileOutputStream(evidenceTemp).buffered()
                 evidenceName = name
@@ -400,7 +400,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun deleteEvidence(uriString: String): String {
             return try {
                 val name = Uri.parse(uriString).lastPathSegment ?: return "error"
-                if (!name.matches(Regex("evidence_[A-Za-z0-9._-]+"))) return "error"
+                if (!name.matches(Regex("evidence_[A-Za-z0-9._*+-]+"))) return "error"
                 val file = File(File(filesDir, "evidence"), name)
                 if (file.canonicalPath.startsWith(File(filesDir, "evidence").canonicalPath + File.separator)) file.delete()
                 "ok"
@@ -429,7 +429,7 @@ class MainActivity : AppCompatActivity() {
         try {
             val dir = File(filesDir, "evidence")
             if (!dir.exists()) dir.mkdirs()
-            val ext = contentResolver.getType(uri)?.substringAfterLast('/')?.let { ".$it" } ?: ".jpg"
+            val ext = contentResolver.getType(uri)?.substringAfterLast('/')?.takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }?.let { ".$it" } ?: ".jpg"
             val file = File(dir, "evidence_${System.currentTimeMillis()}$ext")
             contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(file).use { output -> input.copyTo(output) }

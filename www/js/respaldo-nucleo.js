@@ -19,7 +19,7 @@ const RespaldoNucleo=(()=>{
   /* Solo lo que es de la app. */
   const esClave=k=>typeof k==='string'&&/^(mtto_|chiaplast[_-])/.test(k)&&!DEL_EQUIPO.includes(k);
   const URL_EVIDENCIA='https://appassets.androidplatform.net/evidence/';
-  const NOMBRE_EVIDENCIA=/^evidence_[A-Za-z0-9._-]+$/;
+  const NOMBRE_EVIDENCIA=/^evidence_[A-Za-z0-9._*+-]+$/;
 
   const pedir=r=>new Promise((ok,mal)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>mal(r.error||new Error('Falló la lectura local.'))});
   function abrir(base){
@@ -48,7 +48,7 @@ const RespaldoNucleo=(()=>{
 
   /* Nombres de los archivos nativos mencionados en cualquier texto guardado. */
   function evidencias(datos){
-    const s=new Set(),ver=t=>{let i=0;while((i=t.indexOf(URL_EVIDENCIA,i))>=0){i+=URL_EVIDENCIA.length;const m=/^[A-Za-z0-9._%-]+/.exec(t.slice(i,i+200));if(m){let n=m[0];try{n=decodeURIComponent(n)}catch(e){}if(NOMBRE_EVIDENCIA.test(n))s.add(n)}}};
+    const s=new Set(),ver=t=>{let i=0;while((i=t.indexOf(URL_EVIDENCIA,i))>=0){i+=URL_EVIDENCIA.length;const m=/^[A-Za-z0-9._%*+-]+/.exec(t.slice(i,i+200));if(m){let n=m[0];try{n=decodeURIComponent(n)}catch(e){}if(NOMBRE_EVIDENCIA.test(n))s.add(n)}}};
     const andar=x=>{if(typeof x==='string')ver(x);else if(x&&typeof x==='object')Object.values(x).forEach(andar)};
     andar(datos.claves);andar(datos.fotos);andar(datos.notas);return [...s].sort();
   }
@@ -84,9 +84,20 @@ const RespaldoNucleo=(()=>{
     for(let i=0;i<b.length;i+=paso)r+=btoa(String.fromCharCode.apply(null,b.subarray(i,i+paso)));
     return r;
   }
+  /* null solo si el archivo de verdad no está o está vacío. Otra falla se reintenta y, si sigue, detiene el respaldo:
+     es peor uno que se da por bueno y le falta una foto. */
   async function leerEvidencia(n){
-    try{const r=await fetch(URL_EVIDENCIA+encodeURIComponent(n));if(!r.ok)return null;const b=await (await r.blob()).arrayBuffer();return b.byteLength?aBase64(b):null}
-    catch(e){return null}
+    for(let intento=1;;intento++){
+      try{
+        const r=await fetch(URL_EVIDENCIA+encodeURIComponent(n));
+        if(r.status===404)return null;
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        const b=await (await r.blob()).arrayBuffer();return b.byteLength?aBase64(b):null;
+      }catch(e){
+        if(intento>=3)throw new Error('No se pudo leer la fotografía '+n+'.');
+        await new Promise(ok=>setTimeout(ok,300));
+      }
+    }
   }
 
   /* Escribe el respaldo en `escribir(texto)`, que puede ser asíncrona. Si algo falla, lanza el error. */

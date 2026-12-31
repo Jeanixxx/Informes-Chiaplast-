@@ -1,7 +1,8 @@
 /* ===== Respaldar y restaurar =====
    Respaldar solo lee. Restaurar primero revisa el archivo completo; después guarda una copia de lo que hay
    y anota en un diario (IndexedDB propia) el estado anterior y el nuevo. Si la app se cierra a la mitad,
-   recuperarRestauracion() lo resuelve al volver a abrir: o queda todo lo anterior, o todo lo nuevo. */
+   recuperarRestauracion() lo resuelve al volver a abrir: o queda todo lo anterior, o todo lo nuevo.
+   El diario son tres registros: 'actual' (pequeño, se lee en cada arranque), 'antes' y 'despues' (los datos). */
 const N=RespaldoNucleo;
 const RESPALDO_CLAVES={ultimo:'mtto_ultimo_respaldo',desde:'mtto_respaldo_desde',aviso:'mtto_respaldo_aviso',conteo:'mtto_conteo_version',marca:'mtto_restauracion_marca'};
 const RESPALDO_DIAS=7,DIA_MS=24*60*60*1000;
@@ -126,9 +127,10 @@ async function conDiario(modo,hacer){
   const db=await abrirDiario();
   try{return await transaccion(db,'diario',modo,hacer)}finally{db.close()}
 }
-const leerDiario=()=>conDiario('readonly',s=>s.get('actual'));
-const anotarDiario=d=>conDiario('readwrite',s=>s.put({...d,id:'actual'}));
-const borrarDiario=()=>conDiario('readwrite',s=>s.delete('actual'));
+const leerDiario=(id='actual')=>conDiario('readonly',s=>s.get(id));
+const anotarDiario=d=>conDiario('readwrite',s=>{s.put({...d,id:'actual'})});
+const empezarDiario=(d,antes,despues)=>conDiario('readwrite',s=>{s.put({id:'antes',...antes});s.put({id:'despues',...despues});s.put({...d,id:'actual'})});
+const borrarDiario=()=>conDiario('readwrite',s=>{s.delete('antes');s.delete('despues');s.delete('actual')});
 
 async function escribirBase(base,registros){
   const db=await N.abrir(base);
@@ -161,7 +163,7 @@ async function escribirEvidencias(r,nuevas){
     const [que,nombre]=String(Bridge.evidenceFinish()).split(':');
     if(!nombre||(que!=='nueva'&&que!=='igual'))mal();
     if(que==='nueva')nuevas.push(nombre);
-    if(nombre!==o.n)cambios[N.URL_EVIDENCIA+o.n]=N.URL_EVIDENCIA+nombre;
+    if(nombre!==o.n)[o.n,encodeURIComponent(o.n)].forEach(n=>{cambios[N.URL_EVIDENCIA+n]=N.URL_EVIDENCIA+encodeURIComponent(nombre)});
   });
   return cambios;
 }
@@ -179,18 +181,25 @@ function cuidarFolio(nuevas,antes){
   if(y.a>x.a||(y.a===x.a&&y.c>x.c)){nuevas[KEYS.folioYear]=String(y.a);nuevas[KEYS.folioCounter]=String(y.c)}
   return nuevas;
 }
+function mismosDatos(a,b){
+  const j=x=>JSON.stringify(x),k=Object.keys(a.claves);
+  return k.length===Object.keys(b.claves).length&&k.every(x=>a.claves[x]===b.claves[x])
+    &&['fotos','notas'].every(t=>a[t].length===b[t].length&&a[t].every((r,i)=>j(r)===j(b[t][i])));
+}
 async function restaurar(){
   const r=respaldoListo;if(!r||respaldoOcupado)return;
-  respaldoOcupar(true,'Guardando copia de lo actual…');
+  respaldoOcupar(true,'Guardando copia de lo actual. No cierres la app…');
   const nuevasEv=[];let diario=false,antes=null;
   try{
     antes=await N.leerTodo();
     if(Object.values(N.contar(antes)).some(Boolean))await guardarRespaldo('Antes_de_restaurar');
     const cambios=await escribirEvidencias(r,nuevasEv);
     respaldoOcupar(true,'Restaurando. No cierres la app…');
+    if(!mismosDatos(antes,await N.leerTodo()))throw new Error('Algo se guardó mientras se copiaban las fotos. Vuelve a intentar.');
     const despues={claves:cuidarFolio(cambiarTexto(r.datos.claves,cambios),antes.claves),fotos:cambiarTexto(r.datos.fotos,cambios),notas:cambiarTexto(r.datos.notas,cambios)};
-    const d={numero:Date.now().toString(36),estado:'aplicando',antes,despues,nuevasEv};
-    await anotarDiario(d);diario=d;
+    const d={numero:Date.now().toString(36),estado:'aplicando',fecha:Date.now(),nuevasEv};
+    await empezarDiario(d,antes,despues);diario=d;
+    localStorage.setItem(RESPALDO_CLAVES.marca,d.numero+':aplicando');
     await poner(despues,d.numero+':aplicado');
     await anotarDiario({...d,estado:'aplicado'});
     location.reload();
@@ -198,38 +207,48 @@ async function restaurar(){
     const motivo=e&&e.message||'Error desconocido.';
     if(diario){
       try{await revertir(diario);location.reload();return}
-      catch(e2){respaldoDetalle('<p class="muted">La restauración se detuvo. Cierra la app por completo y vuelve a abrirla: al abrir termina de dejar todo como estaba. No desinstales.</p>');return}
+      catch(e2){detenerApp('La restauración se detuvo. Toca Reintentar para dejar todo como estaba.');return}
     }
     quitarEvidencias(nuevasEv);
     respaldoDetalle('<p class="muted">No se cambió nada. '+esc(motivo)+'</p>');respaldoOcupar(false);
   }
 }
 async function revertir(d){
-  await poner(d.antes,d.numero+':revertido');
+  await poner(await leerDiario('antes'),d.numero+':revertido');
   await anotarDiario({...d,estado:'revertido'});
 }
 
+/* Con datos a medias no se entra a la app: lo que se capturara se perdería al terminar. */
+function detenerApp(texto){
+  respaldoTapar(texto+' No desinstales la app.','<button class="btn btn-p" type="button" onclick="sessionStorage.removeItem(\'restauracion_vueltas\');location.reload()">Reintentar</button>');
+  return new Promise(()=>{});
+}
 /* Al abrir la app, antes que nada. localStorage llega al disco después que IndexedDB: por eso la marca se compara
-   y, si no está, se vuelve a escribir desde el diario. El diario se borra un minuto después de comprobarla. */
+   y, si no está, se vuelve a escribir desde el diario. El navegador puede tardar minutos en llevar localStorage al disco,
+   por eso el diario se conserva un día. */
 async function recuperarRestauracion(){
-  let d;try{if(typeof indexedDB==='undefined'||!indexedDB)return;d=await leerDiario()}catch(e){return}
+  let d;
+  try{if(typeof indexedDB==='undefined'||!indexedDB)return;d=await leerDiario()}
+  catch(e){if(/:aplicando$/.test(store.get(RESPALDO_CLAVES.marca,'')))return detenerApp('Hay una restauración a medias y no se pudo leer para terminarla.');return}
   if(!d)return;
   if(d.estado!=='aplicando'&&store.get(RESPALDO_CLAVES.marca,'')===d.numero+':'+d.estado){
     if(!d.avisado){
-      const van=d.estado==='aplicado'?d.despues:d.antes,otros=d.estado==='aplicado'?d.antes:d.despues;
+      const [van,otros]=await Promise.all((d.estado==='aplicado'?['despues','antes']:['antes','despues']).map(leerDiario));
       d.avisado=true;await anotarDiario(d).catch(()=>{});
       if(d.estado==='revertido')quitarEvidencias(d.nuevasEv);
       const ids=x=>{try{return JSON.parse(x.claves[KEYS.reminders]||'[]').map(i=>i.id)}catch(e){return[]}},quedan=new Set(ids(van));
       try{if(Bridge.has('cancelReminder'))ids(otros).filter(i=>!quedan.has(i)).forEach(i=>Bridge.cancelReminder(i))}catch(e){}
       recuperarRestauracion.aviso=d.estado;
     }
-    setTimeout(()=>{borrarDiario().catch(()=>{})},60000);
+    /* Al abrir no hay restauración en marcha, así que aquí no se puede borrar el diario de otra. */
+    try{sessionStorage.removeItem('restauracion_vueltas')}catch(e){}
+    if(!(Date.now()-d.fecha<DIA_MS))await borrarDiario().catch(()=>{});
     return;
   }
   let vueltas=0;try{vueltas=Number(sessionStorage.getItem('restauracion_vueltas'))||0;sessionStorage.setItem('restauracion_vueltas',String(vueltas+1))}catch(e){}
-  if(vueltas>=3){alert('Una restauración quedó a medias y no hay espacio para terminarla. Libera espacio en la tablet y vuelve a abrir la app. No la desinstales.');return}
+  if(vueltas>=3)return detenerApp('Hay una restauración a medias y no hay espacio para terminarla. Libera espacio en la tablet.');
   try{
-    if(d.estado==='aplicado')await poner(d.despues,d.numero+':aplicado');else await revertir(d);
+    if(d.estado==='aplicado')await poner(await leerDiario('despues'),d.numero+':aplicado');else await revertir(d);
   }catch(e){}
   location.reload();await new Promise(()=>{});
 }
@@ -239,7 +258,13 @@ function respaldoOcupar(si,texto){
   respaldoOcupado=si;
   ['respaldarBtn','restaurarBtn'].forEach(id=>{const b=$(id);if(b)b.disabled=si});
   $('respaldoDetalle').querySelectorAll('button').forEach(b=>{b.disabled=si});
+  respaldoTapar(si?texto:'');
   if(si)$('respaldoEstado').textContent=texto;else renderRespaldo();
+}
+/* Tapa toda la app mientras se respalda o restaura: nada se captura a la mitad. */
+function respaldoTapar(texto,extra=''){
+  const t=$('respaldoTapa');if(!t)return;
+  t.hidden=!texto;t.firstElementChild.innerHTML=texto?'<p>'+esc(texto)+'</p>'+extra:'';
 }
 function respaldoDetalle(html){$('respaldoDetalle').innerHTML=html}
 function conteoHtml(c,aqui){
