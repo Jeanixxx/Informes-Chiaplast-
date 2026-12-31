@@ -14,7 +14,11 @@ const intenta = (...a) => { const r = spawnSync('adb', a); return (r.stdout + ''
 let n = 0; const ok = (c, m) => { if (!c) throw new Error('FALLA: ' + m); n++; console.log('ok   ' + m); };
 const info = m => console.log('info ' + m);
 
-function permisos(p) { intenta('shell', 'pm', 'grant', p, 'android.permission.POST_NOTIFICATIONS'); intenta('shell', 'appops', 'set', p, 'SCHEDULE_EXACT_ALARM', 'allow'); }
+async function permisos(p) {
+  intenta('shell', 'pm', 'grant', p, 'android.permission.POST_NOTIFICATIONS');
+  for (let i = 0; i < 10; i++) { intenta('shell', 'appops', 'set', '--uid', p, 'SCHEDULE_EXACT_ALARM', 'allow'); intenta('shell', 'appops', 'set', p, 'SCHEDULE_EXACT_ALARM', 'allow'); await espera(700); if (/allow/.test(intenta('shell', 'appops', 'get', p, 'SCHEDULE_EXACT_ALARM'))) break; }
+  await espera(1500);
+}
 const cerrar = p => adb('shell', 'am', 'force-stop', p);
 async function abrir(p) {
   adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity');
@@ -71,7 +75,7 @@ const esperaMenu = async a => { for (let i = 0; i < 120; i++) { await espera(250
 try {
   info('Android ' + adb('shell', 'getprop', 'ro.build.version.release') + ', WebView ' + (intenta('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0]);
   /* 1. La app de hoy, con datos */
-  adb('install', vieja); permisos(T); let a = await abrir(T);
+  adb('install', vieja); await permisos(T); let a = await abrir(T);
   ok(!!a, 'la consola de Chrome sí entra a una app de depuración como la de hoy, sin cambiarle nada');
   await a.lista(); const b1 = foto(T, 'evidence_1700000000001.jpg', 4); await a.ev(SEMBRAR('ORIGEN')); const origen = await a.ev(LEER);
   await espera(8000); // que localStorage llegue al disco
@@ -88,7 +92,7 @@ try {
   ok(await a.ev(LEER) === origen, 'el rescate no cambió la app de hoy'); a.cerrar();
 
   /* 4. La de prueba se instala al lado y la reconoce */
-  adb('install', prueba); permisos(P); let p = await abrir(P); await p.lista();
+  adb('install', prueba); await permisos(P); let p = await abrir(P); await p.lista();
   await p.ev("root('tools')"); const otra = await p.ev("$('otraApp').textContent"); ok(/firma distinta/i.test(otra), 'la de prueba se instala al lado y reconoce a la de hoy: ' + otra);
   ok(/1\.1\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
 
@@ -156,7 +160,7 @@ try {
 
   /* 12. La app de hoy quedó intacta, y la final abre en un equipo limpio */
   a = await abrir(T); await a.lista(); ok(await a.ev(LEER) === origen, 'después de todo, la app de hoy sigue igual'); ok(alarmas(T) >= 1, 'y con su recordatorio'); a.cerrar();
-  adb('uninstall', T); adb('install', final); permisos(T); adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); await espera(9000);
+  adb('uninstall', T); adb('install', final); await permisos(T); adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); await espera(9000);
   intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); ok(/Continuar|Chiaplast/.test(intenta('shell', 'cat', '/sdcard/v.xml')), 'la versión final firmada abre'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/final.png']);
   console.log('\n' + n + ' comprobaciones en Android OK'); process.exit(0);
 } catch (e) {
