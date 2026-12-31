@@ -46,7 +46,14 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) copyAndReturnEvidence(uri, "Imagen adjunta")
     }
     /* Selector de archivos de la página (<input type="file">): lo usa Restaurar. */
-    private val fileChooser = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    private val fileChooser = registerForActivityResult(object : ActivityResultContracts.OpenMultipleDocuments() {
+        /* Abre donde la app guarda los respaldos. En "Recientes" Android no enseña los .json. */
+        override fun createIntent(context: Context, input: Array<String>): Intent =
+            super.createIntent(context, input).putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/Chiaplast")
+            )
+    }) { uris ->
         fileChooserCallback?.onReceiveValue(uris.toTypedArray())
         fileChooserCallback = null
     }

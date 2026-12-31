@@ -28,7 +28,8 @@ async function abrir(p) {
     intenta('forward', 'tcp:9333', 'localabstract:webview_devtools_remote_' + pid);
     try {
       const pag = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.type === 'page' && /index\.html/.test(x.url));
-      if (pag) return conectar(pag.webSocketDebuggerUrl, pid);
+      if (!pag) continue;
+      const a = await conectar(pag.webSocketDebuggerUrl, pid); await espera(1500); await a.ev('1'); return a;
     } catch {}
   }
   return null;
@@ -36,7 +37,7 @@ async function abrir(p) {
 async function conectar(url, pid) {
   const ws = new WebSocket(url); await new Promise((s, m) => { ws.onopen = s; ws.onerror = m; });
   let id = 0; const pend = new Map(), avisos = [];
-  const mandar = (method, params = {}) => new Promise((s, m) => { pend.set(++id, [s, m]); ws.send(JSON.stringify({ id, method, params })); });
+  const mandar = (method, params = {}) => new Promise((s, m) => { if (ws.readyState !== 1) return m(new Error('cerrada')); pend.set(++id, [s, m]); ws.send(JSON.stringify({ id, method, params })); });
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
     if (d.id && pend.has(d.id)) { const [s, m] = pend.get(d.id); pend.delete(d.id); d.error ? m(new Error(d.error.message)) : s(d.result); }
