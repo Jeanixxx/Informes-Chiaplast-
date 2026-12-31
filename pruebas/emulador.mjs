@@ -23,16 +23,18 @@ async function permisos(p) {
 const cerrar = p => adb('shell', 'am', 'force-stop', p);
 async function abrir(p) {
   adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity');
+  let porque = '';
   for (let i = 0; i < 60; i++) {
-    await espera(500);
+    await espera(500); if (i === 25) adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity');
     const pid = intenta('shell', 'pidof', p); if (!/^\d+$/.test(pid)) continue;
     intenta('forward', 'tcp:9333', 'localabstract:webview_devtools_remote_' + pid);
     try {
       const pag = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.type === 'page' && /index\.html/.test(x.url));
       if (!pag) continue;
       const a = await conectar(pag.webSocketDebuggerUrl, pid); await espera(1500); await a.ev('1'); return a;
-    } catch {}
+    } catch (e) { porque = e.message; }
   }
+  info(p + ' no contestó: ' + porque + ' · pid ' + intenta('shell', 'pidof', p) + ' · ' + (intenta('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0] || ''));
   return null;
 }
 async function conectar(url, pid) {
@@ -76,6 +78,7 @@ const esperaMenu = async a => { for (let i = 0; i < 120; i++) { await espera(250
 
 try {
   info('Android ' + adb('shell', 'getprop', 'ro.build.version.release') + ', WebView ' + (intenta('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0]);
+  intenta('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); // el lanzador del emulador a veces avisa que no responde y tapa todo
   /* 1. La app de hoy, con datos */
   adb('install', vieja); await permisos(T); let a = await abrir(T);
   ok(!!a, 'la consola de Chrome sí entra a una app de depuración como la de hoy, sin cambiarle nada');
