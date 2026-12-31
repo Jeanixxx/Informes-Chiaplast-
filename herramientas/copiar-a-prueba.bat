@@ -13,7 +13,7 @@ echo Cierra la app de trabajo en la tablet (boton Inicio) y pulsa una tecla.
 pause >nul
 rem "am kill" cierra lo que quedo en segundo plano sin apagar sus avisos. No usar force-stop.
 adb shell am kill %TRABAJO%
-adb exec-out run-as %TRABAJO% tar cf - app_webview files > "%COPIA%"
+adb exec-out run-as %TRABAJO% tar -c app_webview files > "%COPIA%"
 adb exec-out run-as %TRABAJO% ls app_webview | findstr /i "Default" >nul
 if errorlevel 1 goto nolee
 for %%F in ("%COPIA%") do if %%~zF LSS 10240 goto nolee

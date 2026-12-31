@@ -162,8 +162,6 @@ try {
   p.cerrar();
   /* 11. Copia directa con cable (lo que hace copiar-a-prueba.bat) */
   adb('shell', 'input', 'keyevent', 'HOME'); await espera(1000); adb('shell', 'am', 'kill', T);
-  info('carpeta: ' + intenta('shell', `run-as ${T} ls -la . app_webview files`).slice(0, 1500).replace(/\n/g, ' ¦ '));
-  for (const q of ['tar cf - app_webview files', 'tar -c app_webview files', 'tar -cf - app_webview files', "sh -c 'tar cf - app_webview files'"]) { const x = spawnSync('adb', ['shell', '-T', `run-as ${T} ${q}`], { maxBuffer: 1 << 29 }); info(q + ' → ' + x.stdout.length + ' bytes, código ' + x.status + ', ' + x.stderr.toString().slice(0, 300)); }
   const tar = execFileSync('adb', ['exec-out', `run-as ${T} tar -c app_webview files`], { maxBuffer: 1 << 29 }); writeFileSync('/tmp/copia.tar', tar); info('copia por cable: ' + (tar.length / 1e6).toFixed(1) + ' MB');
   cerrar(P); adb('push', '/tmp/copia.tar', '/data/local/tmp/chiaplast-copia.tar'); adb('shell', 'run-as', P, 'rm', '-rf', 'app_webview', 'files'); adb('shell', 'run-as', P, 'tar', 'xf', '/data/local/tmp/chiaplast-copia.tar');
   p = await abrir(P); await p.lista(); ok(await p.ev(LEER) === origen, 'la copia directa abre en la de prueba con los mismos datos'); ok(suma(P, 'evidence_1700000000001.jpg') === suma(T, 'evidence_1700000000001.jpg'), 'y la misma foto'); p.cerrar();
@@ -171,8 +169,10 @@ try {
 
   /* 12. La app de hoy quedó intacta, y la final abre en un equipo limpio */
   a = await abrir(T); await a.lista(); ok(await a.ev(LEER) === origen, 'después de todo, la app de hoy sigue igual'); ok(alarmas(T) >= 1, 'y con su recordatorio'); a.cerrar();
-  adb('uninstall', T); adb('install', final); await permisos(T); adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); await espera(9000);
-  intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); ok(/Continuar|Chiaplast/.test(intenta('shell', 'cat', '/sdcard/v.xml')), 'la versión final firmada abre'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/final.png']);
+  adb('uninstall', T); adb('install', final); await permisos(T); adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); let vio = '';
+  for (let i = 0; i < 10 && !/Continuar/.test(vio); i++) { await espera(2500); intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); vio = intenta('shell', 'cat', '/sdcard/v.xml'); }
+  const alFrente = intenta('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0] || ''; info('versión final: ' + alFrente + ' · textos: ' + [...vio.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(q => q[1]).slice(0, 12).join(' | '));
+  ok(/Continuar/.test(vio), 'la versión final firmada abre y enseña su primera pantalla'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/final.png']);
   console.log('\n' + n + ' comprobaciones en Android OK'); process.exit(0);
 } catch (e) {
   console.error(e);
