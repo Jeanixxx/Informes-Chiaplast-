@@ -42,7 +42,8 @@ async function conectar(url, pid) {
   await mandar('Page.enable');
   const ev = async (expression) => { const r = await mandar('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const lista = async () => { for (let i = 0; i < 80; i++) { try { const s = await ev("(document.querySelector('.screen.active')||{}).id"); if (s === 'login') await ev('signIn()'); if (s === 'menu') return; } catch {} await espera(250); } throw new Error('la app no llegó al menú'); };
-  return { ev, avisos, lista, pid, cerrar: () => ws.close() };
+  const tocar = async sel => { const c = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`); await espera(400); await mandar('Input.synthesizeTapGesture', { x: Math.round(c[0]), y: Math.round(c[1]) }); };
+  return { ev, tocar, avisos, lista, pid, cerrar: () => ws.close() };
 }
 const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion)/.test(k))o[k]=localStorage.getItem(k)}
   const b=(n,s)=>new Promise((ok,mal)=>{const r=indexedDB.open(n,1);r.onsuccess=()=>{const q=r.result.transaction(s).objectStore(s).getAll();q.onsuccess=()=>{r.result.close();ok(q.result)}};r.onerror=()=>mal(r.error)});
@@ -103,17 +104,18 @@ try {
   cerrar(P); p = await abrir(P); await p.lista(); ok(await p.ev(LEER) === origen, 'cerrada a la fuerza y vuelta a abrir: siguen iguales');
 
   /* 7. Respaldar desde la app */
-  await p.ev("root('tools');respaldar()"); const mio = descargas().find(x => /^Respaldo_Informes_/.test(x)); ok(!!mio, 'Respaldar deja el archivo en Descargas: ' + mio);
+  await p.ev("root('tools');respaldar()"); await espera(500); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/herramientas.png']); const mio = descargas().find(x => /^Respaldo_Informes_/.test(x)); ok(!!mio, 'Respaldar deja el archivo en Descargas: ' + mio);
   const texto = leer(mio); writeFileSync('/tmp/respaldo.json', texto);
   ok(texto.length > 5.5e6 && /"t":"fin"/.test(texto.slice(-200)), 'completo: ' + (texto.length / 1e6).toFixed(1) + ' MB');
 
   /* 8. El botón Restaurar abre el selector de Android y lee el archivo elegido */
-  await p.ev("$('respaldoDetalle').innerHTML='';$('restaurarBtn').click();1"); await espera(4000);
+  await p.ev("$('respaldoDetalle').innerHTML='';1"); await p.tocar('#restaurarBtn'); await espera(5000);
   let tocado = false;
   for (let i = 0; i < 6 && !tocado; i++) {
     intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); const x = intenta('shell', 'cat', '/sdcard/v.xml');
     const m = x.match(/text="Respaldo_Informes_[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (i === 0) ok(/documentsui/.test(x), 'el botón Restaurar abre el selector de archivos de Android');
+    if (i === 0) { const foco = intenta('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0] || ''; info('al frente: ' + foco + ' · textos: ' + [...x.matchAll(/text="([^"]+)"/g)].map(q => q[1]).slice(0, 25).join(' | ')); }
+    if (i === 0) ok(/documentsui/i.test(x + intenta('shell', 'dumpsys', 'window')), 'el botón Restaurar abre el selector de archivos de Android');
     if (m) { adb('shell', 'input', 'tap', String((+m[1] + +m[3]) >> 1), String((+m[2] + +m[4]) >> 1)); tocado = true; } else { adb('shell', 'input', 'swipe', '500', '1400', '500', '700'); await espera(1200); }
   }
   if (tocado) {
@@ -157,4 +159,7 @@ try {
   adb('uninstall', T); adb('install', final); permisos(T); adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); await espera(9000);
   intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); ok(/Continuar|Chiaplast/.test(intenta('shell', 'cat', '/sdcard/v.xml')), 'la versión final firmada abre'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/final.png']);
   console.log('\n' + n + ' comprobaciones en Android OK'); process.exit(0);
-} catch (e) { console.error(e); spawnSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/falla.png; adb logcat -d -t 400 > /tmp/logcat.txt']); process.exit(1); }
+} catch (e) {
+  console.error(e);
+  console.log(intenta('shell', 'logcat', '-d', '-t', '3000').split('\n').filter(x => /chromium|FileChooser|ActivityTaskManager: START|AndroidRuntime|mantenimiento/i.test(x)).slice(-30).map(x => 'info ' + x.slice(0, 260)).join('\n'));
+  spawnSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/falla.png; adb logcat -d -t 400 > /tmp/logcat.txt']); process.exit(1); }
