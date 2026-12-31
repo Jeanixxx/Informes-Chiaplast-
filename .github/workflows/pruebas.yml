@@ -1,0 +1,53 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [etapa-1-respaldo-y-candados]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts jsdom@31.3.0 fake-indexeddb@6.2.9
+      - run: for f in www/js/*.js; do node --check "$f"; done
+      - run: node herramientas/arma-rescate.cjs --revisar
+      - run: node pruebas/respaldo.test.cjs
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PRUEBA-se-instala-aparte-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      # Comprueba el camino de la versión final con una llave desechable, que no se guarda ni se entrega.
+      - name: Compilar versión final con llave desechable
+        run: |
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/desechable.jks" ANDROID_KEY_ALIAS=informes
+          export ANDROID_KEYSTORE_PASSWORD="$(openssl rand -hex 16)"
+          export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE_PATH" -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 18250 -alias informes -dname "CN=Informes Chiaplast" -storepass "$ANDROID_KEYSTORE_PASSWORD"
+          gradle --no-daemon assembleRelease
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          "$TOOLS/aapt2" dump badging app/build/outputs/apk/release/app-release.apk | head -1
+          "$TOOLS/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|application-label:"
+          "$TOOLS/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk

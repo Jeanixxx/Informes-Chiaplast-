@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.content.Intent
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -28,6 +29,8 @@ import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
+import java.security.MessageDigest
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -36,10 +39,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
     private var pendingCameraFile: File? = null
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val printViews = mutableListOf<WebView>()
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) copyAndReturnEvidence(uri, "Imagen adjunta")
+    }
+    /* Selector de archivos de la página (<input type="file">): lo usa Restaurar. */
+    private val fileChooser = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        fileChooserCallback?.onReceiveValue(uris.toTypedArray())
+        fileChooserCallback = null
     }
     private val cameraCapture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = pendingCameraFile
@@ -71,7 +80,23 @@ class MainActivity : AppCompatActivity() {
                 handleNotificationIntent(intent)
             }
         }
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams
+            ): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = callback
+                return try {
+                    /* Android no siempre reconoce .json: se muestran todos y la página revisa el contenido. */
+                    val images = params.acceptTypes.isNotEmpty() && params.acceptTypes.all { it.startsWith("image/") }
+                    fileChooser.launch(arrayOf(if (images) "image/*" else "*/*"))
+                    true
+                } catch (_: Exception) {
+                    fileChooserCallback = null
+                    false
+                }
+            }
+        }
         webView.addJavascriptInterface(ChiaplastBridge(this), "ChiaplastNative")
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
         requestNotificationPermissionIfNeeded()
@@ -163,6 +188,144 @@ class MainActivity : AppCompatActivity() {
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return "error"
                 "ok"
             } catch (_: Exception) { "error" }
+        }
+
+        /* ----- Respaldo: un archivo de texto grande que llega por partes ----- */
+        private var backupUri: Uri? = null
+        private var backupStream: OutputStream? = null
+
+        @JavascriptInterface fun backupBegin(fileName: String): String {
+            backupCancel()
+            return try {
+                val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Chiaplast")
+                    /* Invisible para otras apps hasta que termine: nadie copia un respaldo a medias. */
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return "error"
+                backupUri = uri
+                backupStream = contentResolver.openOutputStream(uri)?.buffered() ?: throw IllegalStateException()
+                "ok"
+            } catch (_: Exception) { backupCancel(); "error" }
+        }
+
+        @JavascriptInterface fun backupAppend(text: String): String {
+            val stream = backupStream ?: return "error"
+            return try { stream.write(text.toByteArray(Charsets.UTF_8)); "ok" } catch (_: Exception) { backupCancel(); "error" }
+        }
+
+        /** Devuelve "ok:<bytes>" con el tamaño que quedó en disco, para que la página lo compare. */
+        @JavascriptInterface fun backupFinish(): String {
+            val stream = backupStream ?: return "error"
+            val uri = backupUri ?: return "error"
+            return try {
+                stream.close()
+                backupStream = null
+                val size = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+                contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                backupUri = null
+                "ok:$size"
+            } catch (_: Exception) { backupCancel(); "error" }
+        }
+
+        @JavascriptInterface fun backupCancel(): String {
+            try { backupStream?.close() } catch (_: Exception) { }
+            backupStream = null
+            try { backupUri?.let { contentResolver.delete(it, null, null) } } catch (_: Exception) { }
+            backupUri = null
+            return "ok"
+        }
+
+        /* ----- Restaurar fotografías nativas sin tocar las que ya existen ----- */
+        private var evidenceName: String? = null
+        private var evidenceStream: OutputStream? = null
+        private val evidenceDir get() = File(filesDir, "evidence")
+        private val evidenceTemp get() = File(cacheDir, "restaurar_evidencia.tmp")
+
+        @JavascriptInterface fun evidenceBegin(name: String): String {
+            evidenceCancel()
+            if (!name.matches(Regex("evidence_[A-Za-z0-9._-]+"))) return "error"
+            return try {
+                evidenceStream = FileOutputStream(evidenceTemp).buffered()
+                evidenceName = name
+                "ok"
+            } catch (_: Exception) { evidenceCancel(); "error" }
+        }
+
+        @JavascriptInterface fun evidenceAppend(base64: String): String {
+            val stream = evidenceStream ?: return "error"
+            return try { stream.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT)); "ok" }
+            catch (_: Exception) { evidenceCancel(); "error" }
+        }
+
+        /** "nueva:<nombre>" si se agregó, "igual:<nombre>" si esa misma foto ya estaba. */
+        @JavascriptInterface fun evidenceFinish(): String {
+            val stream = evidenceStream ?: return "error"
+            val name = evidenceName ?: return "error"
+            return try {
+                stream.close()
+                evidenceStream = null
+                val dir = evidenceDir
+                if (!dir.exists()) dir.mkdirs()
+                var target = File(dir, name)
+                var n = 1
+                while (target.exists()) {
+                    if (sameContent(target, evidenceTemp)) { evidenceCancel(); return "igual:${target.name}" }
+                    target = File(dir, name.substringBeforeLast('.') + "_r" + n++ + "." + name.substringAfterLast('.', "jpg"))
+                }
+                evidenceTemp.copyTo(target)
+                if (!sameContent(target, evidenceTemp)) { target.delete(); throw IllegalStateException() }
+                evidenceCancel()
+                "nueva:${target.name}"
+            } catch (_: Exception) { evidenceCancel(); "error" }
+        }
+
+        @JavascriptInterface fun evidenceCancel(): String {
+            try { evidenceStream?.close() } catch (_: Exception) { }
+            evidenceStream = null
+            evidenceName = null
+            evidenceTemp.delete()
+            return "ok"
+        }
+
+        private fun sameContent(a: File, b: File): Boolean =
+            a.length() == b.length() && sha256(a.inputStream()).contentEquals(sha256(b.inputStream()))
+
+        private fun sha256(input: java.io.InputStream): ByteArray = input.use {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
+            while (true) { val read = it.read(buffer); if (read < 0) break; digest.update(buffer, 0, read) }
+            digest.digest()
+        }
+
+        /** Versión propia y, en la compilación de prueba, qué Chiaplast de trabajo tiene instalada esta tablet. Solo lee. */
+        @JavascriptInterface fun appInfo(): String {
+            return try {
+                val own = signedInfo(packageName)
+                val info = JSONObject().put("version", own.versionName ?: "").put("codigo", own.longVersionCode)
+                val work = packageName.removeSuffix(".prueba")
+                if (work != packageName) try {
+                    val other = signedInfo(work)
+                    info.put("otra", JSONObject()
+                        .put("version", other.versionName ?: "")
+                        .put("codigo", other.longVersionCode)
+                        .put("depuracion", ((other.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+                        .put("huella", fingerprint(other).take(16))
+                        .put("mismaFirma", fingerprint(other) == fingerprint(own)))
+                } catch (_: PackageManager.NameNotFoundException) { }
+                info.toString()
+            } catch (_: Exception) { "{}" }
+        }
+
+        private fun signedInfo(name: String): android.content.pm.PackageInfo =
+            packageManager.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES)
+
+        private fun fingerprint(info: android.content.pm.PackageInfo): String {
+            val signature = info.signingInfo?.apkContentsSigners?.firstOrNull() ?: return ""
+            return sha256(signature.toByteArray().inputStream()).joinToString("") { "%02X".format(it) }
         }
 
         @JavascriptInterface fun openSavedReport(fileName: String, mime: String): String {

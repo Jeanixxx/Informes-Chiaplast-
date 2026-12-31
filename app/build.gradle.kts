@@ -15,7 +15,9 @@ val hasCompleteReleaseSigningValues = releaseSigningValues.all { !it.isNullOrBla
 require(!hasReleaseSigningValues || hasCompleteReleaseSigningValues) {
     "Release signing requires ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
 }
-val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+/* Versión: se cambia solo aquí y solo sube. 1.1.0 -> 10100. Las compilaciones viejas llegaron al código 84. */
+val appVersion = "1.1.0"
+val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
 android {
     namespace = "mx.chiaplast.mantenimiento"
@@ -24,8 +26,9 @@ android {
         applicationId = "mx.chiaplast.mantenimiento"
         minSdk = 31
         targetSdk = 35
-        versionCode = ciVersionCode
-        versionName = "1.0.2"
+        versionCode = appVersionCode
+        versionName = appVersion
+        manifestPlaceholders["appLabel"] = "Chiaplast Mantenimiento"
     }
     signingConfigs {
         if (hasCompleteReleaseSigningValues) {
@@ -38,6 +41,12 @@ android {
         }
     }
     buildTypes {
+        /* La compilación de prueba se instala junto a la app de trabajo, con otro nombre y otros datos. */
+        getByName("debug") {
+            applicationIdSuffix = ".prueba"
+            versionNameSuffix = "-prueba"
+            manifestPlaceholders["appLabel"] = "Chiaplast Prueba"
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (hasCompleteReleaseSigningValues) {

@@ -14,18 +14,19 @@ Proyecto Android Studio con Kotlin + WebView, sin Capacitor. La interfaz se toma
 4. La APK de depuración queda en `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Compilación automática
-La acción de GitHub `Build Android APK` compila la aplicación y publica el APK de depuración como artefacto descargable en cada push/PR. El artefacto no es una versión firmada para distribución pública.
+La acción de GitHub `Build Android APK` entrega dos cosas distintas:
 
-Para generar también un APK de release instalable como actualización, crea un keystore propio y permanente (por ejemplo, con `keytool -genkeypair -v -keystore chiaplast-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias chiaplast`) y guarda una copia segura fuera del repositorio. Configura estos GitHub Actions Secrets en el repositorio:
+- `PRUEBA-se-instala-aparte-apk`: se llama **Chiaplast Prueba**, tiene su propio icono y sus propios datos. Sirve para probar junto a la app de trabajo sin tocarla. Cada compilación trae una llave distinta, así que no se actualiza encima.
+- `chiaplast-android-release-apk`: la versión final. Solo sale si están los cuatro secretos de la llave fija. Los pasos están en `herramientas/FIRMA.md`.
 
-- `ANDROID_KEYSTORE_BASE64`: contenido del keystore codificado en Base64.
-- `ANDROID_KEYSTORE_PASSWORD`: contraseña del keystore.
-- `ANDROID_KEY_ALIAS`: alias de la clave (por ejemplo, `chiaplast`).
-- `ANDROID_KEY_PASSWORD`: contraseña de la clave.
+La versión se cambia en un solo lugar, `appVersion` en `app/build.gradle.kts`, y solo sube.
 
-No subas el keystore ni sus contraseñas al repositorio ni los compartas por chat. Al estar configurados los cuatro secretos, la acción publica `chiaplast-android-release-apk`; los APK de release de ejecuciones sucesivas usan la misma firma y aumentan su `versionCode` automáticamente. Si se pierden el keystore o sus contraseñas, Android no permitirá actualizar esa instalación con una firma nueva.
+Las tablets que ya tienen una versión anterior tienen otra firma: antes de cambiarlas hay que rescatar sus datos con `herramientas/RESCATE.md`. **Desinstalar borra todo.**
 
-El APK `debug` y el APK `release` tienen firmas diferentes. Para pasar de uno al otro hay que desinstalar el anterior, lo que borra los datos locales de la aplicación. Para conservar los datos entre instalaciones, usa siempre el APK `release` firmado con el mismo keystore.
+## Respaldo
+En Herramientas, **Respaldar** guarda en Descargas/Chiaplast un solo archivo con historial, formatos en curso con firmas, fotos, notas, avisos y calendario. **Restaurar** revisa el archivo completo, enseña los conteos, guarda antes una copia de lo que hay y cambia todo o nada. El archivo no va cifrado: contiene nombres y firmas.
+
+Pruebas: `npm install --no-save jsdom@31.3.0 fake-indexeddb@6.2.9` y `node pruebas/respaldo.test.cjs`.
 
 ## Capacidades
 - Formularios, borradores, recordatorios, Kanban y calendario local de mantenimiento preventivo en WebView. El calendario permite programar una máquina para un día o un periodo de siete días, abrir la orden y marcarla como hecha o aún no hecha.
