@@ -169,10 +169,12 @@ try {
 
   /* 12. La app de hoy quedó intacta, y la final abre en un equipo limpio */
   a = await abrir(T); await a.lista(); ok(await a.ev(LEER) === origen, 'después de todo, la app de hoy sigue igual'); ok(alarmas(T) >= 1, 'y con su recordatorio'); a.cerrar();
-  adb('uninstall', T); adb('install', final); await permisos(T); adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); let vio = '';
+  adb('uninstall', T); adb('install', final); await permisos(T); const lanzar = () => adb('shell', 'am', 'start', '-W', '-n', T + '/' + T + '.MainActivity'); info('abrir: ' + lanzar().replace(/\n/g, ' ¦ ')); let vio = '';
+  /* Cambiar el permiso de alarmas desde fuera hace que Android reinicie la app unos segundos después; por eso se vuelve a abrir. */
+  await espera(6000); info('muertes: ' + intenta('shell', 'logcat', '-d').split('\n').filter(x => /am_proc_died|am_crash|FATAL|Killing \d+:mx\.chiaplast\.mantenimiento\//.test(x)).slice(-4).map(x => x.slice(0, 220)).join(' ¦ ')); lanzar();
   for (let i = 0; i < 10 && !/Continuar/.test(vio); i++) { await espera(2500); intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml'); vio = intenta('shell', 'cat', '/sdcard/v.xml'); }
   const alFrente = intenta('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0] || ''; info('versión final: ' + alFrente + ' · textos: ' + [...vio.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(q => q[1]).slice(0, 12).join(' | '));
-  ok(/Continuar/.test(vio), 'la versión final firmada abre y enseña su primera pantalla'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/final.png']);
+  ok(!/mx\.chiaplast/.test(intenta('shell', 'logcat', '-b', 'crash', '-d')), 'ninguna de las apps se cerró por un error'); ok(/Continuar/.test(vio), 'la versión final firmada abre y enseña su primera pantalla'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/final.png']);
   console.log('\n' + n + ' comprobaciones en Android OK'); process.exit(0);
 } catch (e) {
   console.error(e);
