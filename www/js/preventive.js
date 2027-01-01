@@ -1,10 +1,20 @@
-async function loadPreventivePhotos(){try{const db=await openPartsPhotosDB(),key=preventivePhotoKey();const saved=await new Promise((resolve,reject)=>{const tx=db.transaction('photos','readonly'),req=tx.objectStore('photos').get(key);req.onsuccess=()=>resolve(req.result&&req.result.photos?req.result.photos:{before:[],after:[]});req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close()});preventivePhotos={before:(saved.before||[]).slice(0,5),after:(saved.after||[]).slice(0,5)};renderPreventivePhotos()}catch(e){preventivePhotos={before:[],after:[]};renderPreventivePhotos();toast('No se pudieron cargar las fotos del preventivo.')}}
+/* Las dos cargas devuelven true si no hay registro de fotos, que no es lo mismo que uno vacío. */
+async function loadPreventivePhotos(){try{const db=await openPartsPhotosDB(),key=preventivePhotoKey();const saved=await new Promise((resolve,reject)=>{const tx=db.transaction('photos','readonly'),req=tx.objectStore('photos').get(key);req.onsuccess=()=>resolve(req.result&&req.result.photos||null);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close()}),f=saved||{};preventivePhotos={before:(f.before||[]).slice(0,5),after:(f.after||[]).slice(0,5)};renderPreventivePhotos();return !saved}catch(e){preventivePhotos={before:[],after:[]};renderPreventivePhotos();toast('No se pudieron cargar las fotos del preventivo.')}}
 async function savePreventivePhotos(){const db=await openPartsPhotosDB(),key=preventivePhotoKey(),record={key,photos:{before:preventivePhotos.before.slice(0,5),after:preventivePhotos.after.slice(0,5)},updated:Date.now()};return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.objectStore('photos').put(record);tx.oncomplete=()=>{db.close();resolve(true)};tx.onerror=()=>{db.close();reject(tx.error||new Error('No se pudo guardar la evidencia.'))};tx.onabort=()=>{db.close();reject(tx.error||new Error('Se canceló el guardado.'))}})}
 function renderPreventivePhotos(){['before','after'].forEach(stage=>{const box=$(stage==='before'?'pmBeforePreview':'pmAfterPreview');if(!box)return;box.innerHTML=preventivePhotos[stage].map((src,i)=>'<figure><img src="'+esc(src)+'" alt="Foto '+(stage==='before'?'antes':'después')+' '+(i+1)+'"><button type="button" aria-label="Quitar fotografía" onclick="removePreventivePhoto(\''+stage+'\','+i+')">×</button></figure>').join('')})}
 function capturePreventivePhoto(stage){if(preventivePhotos[stage].length>=5){toast('Máximo 5 fotos por etapa.');return}partsPhotoTarget=stage==='before'?'pmBefore':'pmAfter';if(Bridge.has('takePhoto')){Bridge.takePhoto('preventive-'+stage);return}$('pm'+(stage==='before'?'Before':'After')+'Input').click()}
 function pickPreventivePhoto(stage){if(preventivePhotos[stage].length>=5){toast('Máximo 5 fotos por etapa.');return}partsPhotoTarget=stage==='before'?'pmBefore':'pmAfter';if(Bridge.has('pickPhoto')){Bridge.pickPhoto('preventive-'+stage);return}$('pm'+(stage==='before'?'Before':'After')+'Input').click()}
 async function previewPreventivePhotos(input,stage){const files=Array.from(input.files||[]),antes=preventivePhotos[stage].length;input.value='';for(const file of files){if(preventivePhotos[stage].length>=5){toast('Máximo 5 fotos por etapa.');break}if(file.type.startsWith('image/')){try{preventivePhotos[stage].push(await resizeNoteImage(file))}catch(e){toast('No se pudo preparar una foto.')}}}renderPreventivePhotos();if(preventivePhotos[stage].length>antes)cambioFoto();try{await savePreventivePhotos()}catch(e){toast('No se pudo guardar la evidencia.')}}
 async function removePreventivePhoto(stage,index){const src=preventivePhotos[stage][index];preventivePhotos[stage].splice(index,1);if(typeof src==='string'&&src.includes('/evidence/')&&Bridge.has('deleteEvidence'))Bridge.deleteEvidence(src);renderPreventivePhotos();cambioFoto();try{await savePreventivePhotos()}catch(e){toast('No se pudo actualizar la evidencia.')}}
+
+/* Primero el archivo de la cámara: trae anotado cómo se sostuvo la tablet. La copia chica que manda Android no lo trae y
+   la foto sale acostada; queda de respaldo por si el archivo no se puede leer. */
+async function fotoDeAndroid(item){
+  for(const src of [item.uri,item.dataUrl].filter(Boolean))try{
+    const r=await fetch(src);if(r.ok)return await resizeNoteImage(await r.blob());
+  }catch(e){}
+  throw new Error('No se pudo leer la fotografía seleccionada.');
+}
 
 /* Recepción ÚNICA de cámara/selector nativo Android (MainActivity.returnEvidence).
    Recibe {uri, dataUrl, name, createdAt} y la reparte según partsPhotoTarget:
@@ -38,9 +48,7 @@ window.onEvidenceCaptured=async function(raw){
     if(!isPm&&target!=='parts'){discard();return}
     if(isPm&&preventivePhotos[stage].length>=5){discard();toast('Máximo 5 fotos por etapa.');return}
     if(!isPm&&partsPhotosDraft.length>=5){discard();toast('Se admiten hasta 5 fotografías de refacciones.');return}
-    const response=await fetch(item.dataUrl||item.uri);
-    if(!response.ok)throw new Error('No se pudo leer la fotografía seleccionada.');
-    const photo=await resizeNoteImage(await response.blob());
+    const photo=await fotoDeAndroid(item);
     if(isPm){
       preventivePhotos[stage].push(photo);renderPreventivePhotos();cambioFoto();await savePreventivePhotos();
       discard();toast('Fotografía agregada al preventivo.');
@@ -69,8 +77,8 @@ function openPartsPhotosDB(){
 async function loadPartsPhotos(){
   try{
     const db=await openPartsPhotosDB(),key=partsPhotosKey();
-    const photos=await new Promise((resolve,reject)=>{const tx=db.transaction('photos','readonly'),req=tx.objectStore('photos').get(key);req.onsuccess=()=>resolve(req.result&&Array.isArray(req.result.photos)?req.result.photos:[]);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close()});
-    partsPhotosDraft=photos.slice(0,5);renderPartsPhotos();
+    const photos=await new Promise((resolve,reject)=>{const tx=db.transaction('photos','readonly'),req=tx.objectStore('photos').get(key);req.onsuccess=()=>resolve(req.result&&Array.isArray(req.result.photos)?req.result.photos:null);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close()});
+    partsPhotosDraft=(photos||[]).slice(0,5);renderPartsPhotos();return !photos;
   }catch(e){partsPhotosDraft=[];renderPartsPhotos();toast('No se pudieron cargar las fotografías guardadas.')}
 }
 async function deletePreventiveEvidenceForMachine(code,machine){
@@ -95,9 +103,9 @@ async function deletePreventiveEvidenceForMachine(code,machine){
 /* Borra todo lo que un preventivo deja guardado para su máquina: fotos antes/después,
    fotos de refacciones (IndexedDB) y la lista de refacciones (localStorage).
    Se usa al liberar el reporte y al eliminar un formato, para que el siguiente
-   preventivo de la misma máquina empiece limpio. */
-async function clearPreventiveWorkspace(code,machine){
-  store.del(KEYS.parts(code,machine));
+   preventivo de la misma máquina empiece limpio. Una corrección no usa esa lista: con sinLista se queda. */
+async function clearPreventiveWorkspace(code,machine,sinLista){
+  if(!sinLista)store.del(KEYS.parts(code,machine));
   await deletePreventiveEvidenceForMachine(code,machine);
 }
 async function savePartsPhotos(){
@@ -163,7 +171,8 @@ function loadParts(){
   let parts=[];try{parts=JSON.parse(store.get(partsStorageKey(),'[]'))}catch(e){}
   renderParts(parts);
 }
-function saveParts(){store.set(partsStorageKey(),JSON.stringify(readParts()));if(Runtime.firmado&&hayFirmas()&&Runtime.firmado!==huellaFirmada()){borrarFirmas();saveDraft()}}
+/* Al corregir un folio la lista va en su borrador: si quedara suelta, la heredaría el siguiente preventivo de la máquina. */
+function saveParts(){if(corrigiendo()){saveDraft();return}store.set(partsStorageKey(),JSON.stringify(readParts()));if(Runtime.firmado&&hayFirmas()&&Runtime.firmado!==huellaFirmada()){borrarFirmas();saveDraft()}}
 /* ===== Calendario local de órdenes preventivas ===== */
 const preventiveCalendarKey=()=>KEYS.preventiveCalendar;
 let currentPreventiveOrderId='';
@@ -282,29 +291,47 @@ function pmAbrir(id){
     +(folio?hojaDato('Quién lo hizo',r.hizo||'Sin dato')+hojaDato('Liberó',r.libero||'Sin dato'):'');
   const hoy=calendarToday(),tope=[PMBoard.month+'-'+pad(pmDaysIn(PMBoard.month)),hoy].sort()[0],cabe=tope>=PMBoard.month+'-01';
   if(!hecha&&cabe)h+='<div class="f pm-hoja-fecha"><label for="pmHojaFecha">Si ya se hizo, ¿qué día?</label><input id="pmHojaFecha" type="date" min="'+PMBoard.month+'-01" max="'+tope+'" value="'+(PMBoard.date>tope?tope:PMBoard.date)+'"></div>';
-  h+='<div class="plano-acciones pm-acciones">'
-    +(!hecha?'<button type="button" class="btn btn-p" data-pm="hacer">Hacer el preventivo</button>':'')
-    +(folio?'<button type="button" class="btn btn-s" data-pm="corregir">Corregir el folio</button>':'')
+  h+='<div class="plano-acciones pm-acciones'+(!hecha&&folio?' pm-no-liberada':'')+'">'
+    +(folio?'<button type="button" class="btn '+(hecha?'btn-s':'btn-p')+'" data-pm="corregir">Corregir el folio</button>':'')
+    +(!hecha?'<button type="button" class="btn '+(folio?'btn-s':'btn-p')+'" data-pm="hacer">Hacer el preventivo</button>':'')
     +(!hecha&&cabe?'<button type="button" class="btn btn-s" data-pm="mano">Ya se hizo, sin formato</button>':'')
     +(hecha&&!folio?'<button type="button" class="btn btn-s" data-pm="quitar">Quitar la marca</button>':'')+'</div>';
   abrirHoja(h);
-  const al={hacer:()=>cerrarHoja(()=>{const m=partesId(id);choosePreventiveMachine(m.name,m.code)}),corregir:()=>cerrarHoja(()=>Preventivos.corregir(r.id)),
+  const al={hacer:()=>PMBoard.month===pmMonthNow()?cerrarHoja(()=>pmHacer(item)):pmPreguntarFecha(item,cabe&&tope),corregir:()=>cerrarHoja(()=>Preventivos.corregir(r.id)),
     mano:()=>pmMarcar(item,$('pmHojaFecha')),quitar:()=>pmQuitar(item)};
   $('hoja').querySelectorAll('[data-pm]').forEach(b=>{b.onclick=al[b.dataset.pm]});
+}
+/* Un preventivo cuenta en el mes de su fecha, no en el que está en pantalla. tope: último día que se puede elegir. */
+function pmPreguntarFecha(item,tope){
+  const campo=$('pmHojaFecha'),fecha=campo&&campo.value&&campo.checkValidity()?campo.value:PMBoard.date;
+  abrirHoja(hojaAlto(item.name,'Hacer el preventivo')+'<p class="pm-aviso">Está viendo '+esc(pmMonthName(PMBoard.month))+'. Con la fecha de hoy contará para '+esc(pmMonthName(pmMonthNow()))+'.</p>'
+    +(tope?'<div class="f pm-hoja-fecha"><label for="pmHojaFecha">Fecha del preventivo</label><input id="pmHojaFecha" type="date" min="'+PMBoard.month+'-01" max="'+tope+'" value="'+(fecha>tope?tope:fecha)+'"></div>':'')
+    +'<div class="plano-acciones pm-acciones">'+(tope?'<button type="button" class="btn btn-p" data-pm="elegida">Usar esa fecha</button>':'')+'<button type="button" class="btn '+(tope?'btn-s':'btn-p')+'" data-pm="hoy">Usar la de hoy</button></div>');
+  const al={hoy:()=>cerrarHoja(()=>pmHacer(item)),elegida:()=>{
+    const c=$('pmHojaFecha'),v=c.value;if(!v||!c.checkValidity()){toast('Elija un día de '+pmMonthName(PMBoard.month)+' que ya haya pasado.');c.focus();return}
+    cerrarHoja(()=>pmHacer(item,v));
+  }};
+  $('hoja').querySelectorAll('[data-pm]').forEach(b=>{b.onclick=al[b.dataset.pm]});
+}
+function pmHacer(item,fecha){
+  const m=partesId(item.id),nuevo=!store.get(KEYS.draft(false,m.code,m.name),'');
+  choosePreventiveMachine(m.name,m.code);
+  if(!fecha||Runtime.machine!==m.name||!$('form').classList.contains('active'))return;
+  if(nuevo)$('d').value=fecha;else toast('Había un formato sin terminar de '+m.name+': revise su fecha.');
 }
 const PM_LLENO='No se guardó: el dispositivo está lleno. Haga un respaldo en Herramientas y libere espacio.';
 async function pmMarcar(item,campo){
   if(!campo.value||!campo.checkValidity()){toast('Elija un día de '+pmMonthName(PMBoard.month)+' que ya haya pasado.');campo.focus();return}
-  let ok=false;try{ok=await Preventivos.marcarAMano(item.id,campo.value)}catch(e){}
-  if(!ok)alert(PM_LLENO);else{buzz(10);toast(item.name+' quedó hecha el '+fmtD(campo.value)+', sin formato.')}
+  let ok=false,porque=PM_LLENO;try{ok=await Preventivos.marcarAMano(item.id,campo.value)}catch(e){if(e&&e.noAbre)porque='No se guardó. '+e.message}
+  if(!ok)alert(porque);else{buzz(10);toast(item.name+' quedó hecha el '+fmtD(campo.value)+', sin formato.')}
   cerrarHoja(renderPmBoard);
 }
 /* Todas las marcas sin folio de una máquina en el mes, para que al quitarla de verdad quede pendiente. */
 const pmMarcas=ids=>Preventivos.lista().filter(r=>!r.baja&&!Registro.conFolio(r)&&r.fecha.slice(0,7)===PMBoard.month&&(!ids||ids.includes(r.maquinaId)));
 async function pmQuitar(item){
   if(!window.confirm('¿Quitar la marca de '+item.name+'? Vuelve a quedar pendiente en '+pmMonthName(PMBoard.month)+'.'))return;
-  let ok=false;try{ok=await Preventivos.quitarMarcas(pmMarcas([item.id]))}catch(e){}
-  if(!ok)alert(PM_LLENO);
+  let ok=false,porque=PM_LLENO;try{ok=await Preventivos.quitarMarcas(pmMarcas([item.id]))}catch(e){if(e&&e.noAbre)porque='No se guardó. '+e.message}
+  if(!ok)alert(porque);
   cerrarHoja(renderPmBoard);
 }
 async function pmResetMonth(){
@@ -312,8 +339,8 @@ async function pmResetMonth(){
   const quedan=folios?'\n\n'+(folios===1?'El preventivo que tiene folio se queda.':'Los '+folios+' preventivos que tienen folio se quedan.'):'';
   if(!n){toast(folios?'No hay marcas sin formato que quitar. Los preventivos con folio se quedan.':'Este mes no tiene marcas que quitar.');return}
   if(!window.confirm('Se '+(n===1?'quitará la marca sin formato de 1 máquina':'quitarán las marcas sin formato de '+n+' máquinas')+' en '+mes+'.'+quedan+'\n\n¿Continuar?'))return;
-  let ok=false;try{ok=await Preventivos.quitarMarcas(marcas)}catch(e){}
-  renderPmBoard();if(ok)toast('Se quitaron las marcas sin formato de '+mes+'.');else alert(PM_LLENO);
+  let ok=false,porque=PM_LLENO;try{ok=await Preventivos.quitarMarcas(marcas)}catch(e){if(e&&e.noAbre)porque='No se guardó. '+e.message}
+  renderPmBoard();if(ok)toast('Se quitaron las marcas sin formato de '+mes+'.');else alert(porque);
 }
 async function pmExportCsv(){
   const q=v=>'"'+String(v).replace(/"/g,'""')+'"';

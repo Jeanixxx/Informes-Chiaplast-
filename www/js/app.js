@@ -4,7 +4,9 @@ document.querySelectorAll('.screen:not(.splash):not(.login) .bar').forEach(b=>{c
 const AppState={session:false,user:'',settings:{},history:[]};
 const Runtime={area:'',code:'',checkType:'preventive',workflow:'preventive',rows:[],machine:'',batchMode:false,release:{status:'in_progress',machineStatus:'',comments:''}};
 const LastExports=[];
-function showDone(results,title){
+/* aviso: no salió como se esperaba (no liberada); sin palomita ni verde. */
+function showDone(results,title,aviso){
+  $('done').classList.toggle('is-aviso',!!aviso);$('done').querySelector('.tick').textContent=aviso?'!':'✓';
   $('rFile').textContent=results.map(r=>r.name).join(' · ');
   $('rTitle').textContent=title;
   const saved=results.some(r=>r.mode==='android-saved');
@@ -245,6 +247,7 @@ function startCheck(kind){
     ['gType','gStatus'].forEach(id=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===$(id).dataset.v)));
     extLoad({});Runtime.retomado=loadDailyOpenDraft();Runtime.inicial=contenidoDiario();
   }else loadDraft();
+  if(kind==='preventive'){const id=Runtime.captura;evidenceReady=evidenceReady.then(faltan=>Preventivos.reponerFotos(id,faltan))}
   Captura={viva:true};
   updateDowntimeTotal();
   go('form');buzz(10);
@@ -336,7 +339,7 @@ function review(){
     rows.push(['Refacciones usadas','',1],['Refacción','Cantidad',4]);
     if(parts.length)parts.forEach(p=>rows.push([p.name,p.quantity,0]));
     else rows.push(['Sin refacciones registradas','—',0]);
-    saveParts();
+    if(!corrigiendo())saveParts();
     rows.push(['Evidencia fotográfica','',1],['Fotografías de refacciones',String(partsPhotosDraft.length)+' fotografía(s)',0]);
     partsPhotosDraft.forEach((photo,i)=>rows.push(['__PHOTO__REFACCIÓN '+(i+1),photo,5]));
   }
@@ -401,7 +404,7 @@ function finish(){
 function draftIndex(){try{return JSON.parse(store.get(KEYS.preventiveDrafts,'[]'))}catch(e){return[]}}
 function saveDraft(){
  if(!isDaily())revisarFirmas();
- if(Runtime.reponer){Runtime.reponer=false;saveParts();savePartsPhotos().catch(()=>{});savePreventivePhotos().catch(()=>{})}
+ if(Runtime.reponer){Runtime.reponer=false;savePartsPhotos().catch(()=>{});savePreventivePhotos().catch(()=>{})}
  const key=draftStorageKey(),state=getFormState();
  if(isDaily()){state.abierto=true;state.editando=DailyBatch.editIndex>=0}
  const guardado=store.set(key,JSON.stringify(state));
@@ -422,6 +425,7 @@ function loadDraft(){
   const sinQuien=!ok||!s.fields||s.fields.pmHizo===undefined; // nuevo, o de una versión que no lo preguntaba
   const keep={d:$('d').value,t:$('t').value,ccm:$('ccmName').value,resp:$('respSigName').value,production:$('productionName').value};
   setFormState(ok?s:null);
+  if(ok&&s.refacciones&&corrigiendo())renderParts(s.refacciones);
   $('d').value=$('d').value||keep.d;$('t').value=$('t').value||keep.t;
   if(!$('ccmName').value){$('ccmName').value=keep.ccm;Signatures.ccm.name=keep.ccm.trim()}
   if(!$('respSigName').value){$('respSigName').value=keep.resp;Signatures.responsable.name=keep.resp.trim()}
@@ -442,17 +446,21 @@ function renderSavedPreventiveDraftCount(){const el=$('preventiveDraftCount');if
 function renderSavedPreventiveDrafts(){
  const box=$('savedPreventiveDrafts');if(!box)return;
  const items=draftIndex().filter(x=>store.get(x.key,''));
- box.innerHTML=items.length?items.map(x=>{const waiting=x.status==='awaiting_release';return '<article class="card preventive-status-card" style="margin:0"><div class="preventive-status-top"><b>'+esc(x.machine||x.area)+'</b><span class="status-pill '+(waiting?'waiting':'progress')+'">'+(waiting?'En espera de liberación':'En curso')+'</span></div><small style="display:block;color:var(--muted);margin:5px 0 12px">'+esc(x.area)+' · '+esc(x.code)+' · '+esc(new Date(x.updated).toLocaleString('es-MX'))+'</small><div class="context-actions"><button class="btn btn-p" type="button" onclick="resumePreventiveDraft(&quot;'+esc(x.key)+'&quot;)">'+(waiting?'Continuar liberación':'Continuar llenando')+'</button>'+(waiting?'<button class="btn btn-s" type="button" onclick="editDraftPreventive(&quot;'+esc(x.key)+'&quot;)">Editar preventivo</button>':'')+'<button class="btn btn-s" type="button" onclick="deletePreventiveDraft(&quot;'+esc(x.key)+'&quot;)" style="color:#9c1c14">Eliminar formato</button></div></article>'}).join(''):'<div class="empty">No hay formatos preventivos guardados.</div>';
+ box.innerHTML=items.length?items.map(x=>{const waiting=x.status==='awaiting_release',corrige=folioCorregido(x);return '<article class="card preventive-status-card" style="margin:0"><div class="preventive-status-top"><b>'+esc(x.machine||x.area)+'</b><span class="status-pill '+(waiting?'waiting':'progress')+'">'+(waiting?'En espera de liberación':'En curso')+'</span></div>'+(corrige?'<b class="preventive-status-folio">Corrección de '+esc(corrige)+'</b>':'')+'<small style="display:block;color:var(--muted);margin:5px 0 12px">'+esc(x.area)+' · '+esc(x.code)+' · '+esc(new Date(x.updated).toLocaleString('es-MX'))+'</small><div class="context-actions"><button class="btn btn-p" type="button" onclick="resumePreventiveDraft(&quot;'+esc(x.key)+'&quot;)">'+(waiting?'Continuar liberación':'Continuar llenando')+'</button>'+(waiting?'<button class="btn btn-s" type="button" onclick="editDraftPreventive(&quot;'+esc(x.key)+'&quot;)">Editar preventivo</button>':'')+'<button class="btn btn-s" type="button" onclick="deletePreventiveDraft(&quot;'+esc(x.key)+'&quot;)" style="color:#9c1c14">'+(corrige?'Descartar corrección':'Eliminar formato')+'</button></div></article>'}).join(''):'<div class="empty">No hay formatos preventivos guardados.</div>';
 }
+/* Folio que corrige un borrador, o '' si es un preventivo nuevo. */
+const folioCorregido=x=>{const e=Preventivos.ver(x.captura);return e&&e.revision?e.folio:''};
 async function deletePreventiveDraft(key){
  const item=draftIndex().find(x=>x.key===key);
  if(!item){renderSavedPreventiveDrafts();return}
- if(!window.confirm('¿Eliminar definitivamente el preventivo en curso de '+(item.machine||item.area)+'? Esta acción no se puede deshacer.'))return;
+ const corrige=folioCorregido(item);
+ if(!window.confirm(corrige?'¿Descartar la corrección de '+corrige+'? El folio se queda como está.':'¿Eliminar definitivamente el preventivo en curso de '+(item.machine||item.area)+'? Esta acción no se puede deshacer.'))return;
+ if(!corrige)try{await Preventivos.cancelar(item.captura)}catch(e){}
  store.del(key);
  store.set(KEYS.preventiveDrafts,JSON.stringify(draftIndex().filter(x=>x.key!==key)));
- try{await clearPreventiveWorkspace(item.code,item.machine||item.area)}catch(e){}
+ try{await clearPreventiveWorkspace(item.code,item.machine||item.area,!!corrige)}catch(e){}
  renderSavedPreventiveDrafts();renderSavedPreventiveDraftCount();
- toast('Formato preventivo eliminado.');
+ toast(corrige?'Corrección descartada. '+corrige+' se queda como estaba.':'Formato preventivo eliminado.');
 }
 async function editDraftPreventive(key){
  let dr=null;try{dr=normalizeDraft(JSON.parse(store.get(key,'null')))}catch(e){}
@@ -483,11 +491,13 @@ function restoreSignature(who,hex){
 /* Recientes */
 /* Una revisión ocupa el lugar de la anterior: un folio es un renglón. */
 function guardarEnHistorial(r){
-  const l=getRecent(),i=l.findIndex(x=>x.captura===r.captura);if(i<0){addRecent(r);return}
+  const l=historialCrudo(),i=l.findIndex(x=>x&&x.captura===r.captura);if(i<0){addRecent(r);return}
   l[i]=r;store.set(KEYS.history,JSON.stringify(l));AppState.history=l;
 }
-function addRecent(r){const key=KEYS.history;if(Array.isArray(r.rows))r.rows=r.rows.filter(row=>row[2]!==5);let l=getRecent();if(!r.id)r.id=r.folio||('MTTO-'+Date.now());l.unshift(r);store.set(key,JSON.stringify(l.slice(0,500)));AppState.history=l.slice(0,500)}
-function getRecent(){try{const v=JSON.parse(store.get(KEYS.history,'[]'));return Array.isArray(v)?v:[]}catch(e){return[]}}
+function addRecent(r){const key=KEYS.history;if(Array.isArray(r.rows))r.rows=r.rows.filter(row=>row[2]!==5);let l=historialCrudo();if(!r.id)r.id=r.folio||('MTTO-'+Date.now());l.unshift(r);store.set(key,JSON.stringify(l.slice(0,500)));AppState.history=l.slice(0,500)}
+/* Tal como está guardado: se usa para escribir, sin quitar los renglones dañados. Para leer, getRecent. */
+function historialCrudo(){try{const v=JSON.parse(store.get(KEYS.history,'[]'));return Array.isArray(v)?v:[]}catch(e){return[]}}
+const getRecent=()=>historialCrudo().filter(r=>r&&typeof r==='object');
 function filterReportHistory(){renderRecent()}
 function editGeneratedReport(){
  /* Al liberar se borró lo guardado de esta máquina. Si corrige algo, el borrador nuevo lleva otra vez refacciones y fotos. */
@@ -495,11 +505,11 @@ function editGeneratedReport(){
  show('form');toast('Puede modificar el reporte y volver a generarlo.')}
 function openHistoryReport(id){
  const r=getRecent().find(x=>x.id===id||x.folio===id);
- if(!r){const e=Preventivos.todos().find(x=>x.folio===id&&x.revision);if(e)verRevision(e.id,e.revision);return}
- const nombres=Array.isArray(r.files)&&r.files.length?r.files.map(f=>String(f.name||'')):String(r.n||'').split(', ');
+ if(!r){const e=Preventivos.todos().find(x=>x.folio===id);if(e&&e.revision)verRevision(e.id,e.revision);else if(e)toast(e.folio+' se canceló: no tiene documento.');return}
+ const nombres=Array.isArray(r.files)&&r.files.length?r.files.map(f=>String(f&&f.name||'')):String(r.n||'').split(', ');
  const archivos=nombres.filter(x=>/\.(pdf|xlsx)$/i.test(x)).sort((a,b)=>/\.pdf$/i.test(b)-/\.pdf$/i.test(a));
  if(Bridge.has('openSavedReport'))for(const x of archivos)if(Bridge.openSavedReport(x,/\.pdf$/i.test(x)?PDF_MIME:XLSX_MIME)==='ok')return;
- const rows=Array.isArray(r.rows)?r.rows:[],preview=rows.map(x=>String(x[0]||'')+': '+String(x[1]||'')).join('\n');
+ const rows=(Array.isArray(r.rows)?r.rows:[]).filter(Array.isArray),preview=rows.map(x=>String(x[0]||'')+': '+String(x[1]||'')).join('\n');
  if(archivos.length&&(Bridge.has('openSavedReport')||!rows.length)){toast('No se pudo abrir el archivo. Compruebe que siga en Descargas/Chiaplast.');if(!rows.length)return}
  if(window.confirm((r.folio||'Reporte')+'\n\n'+(r.a||'')+' · '+(r.w||'')+'\n\n'+preview.slice(0,1800)+'\n\n¿Deseas compartir los datos de este reporte?')){
   try{if(navigator.share)navigator.share({title:r.folio||'Reporte Chiaplast',text:preview});else if(navigator.clipboard)navigator.clipboard.writeText(preview).then(()=>toast('Datos del reporte copiados.'));else toast('No se pudo compartir el reporte.')}catch(e){toast('No se pudo compartir el reporte.')}
@@ -520,14 +530,17 @@ function renderRecent(targetId='recent',searchId='historySearch'){
   if(!target)return;
   const q=(search&&search.value||'').trim().toLowerCase();
   const todos=getRecent(),visto=new Set(todos.map(r=>String(r.folio||r.id)));
-  /* El historial guarda los últimos 500; los preventivos más viejos siguen en el registro. */
-  Preventivos.todos().filter(e=>e.revision&&e.folio&&!visto.has(e.folio)).sort((a,b)=>b.fecha.localeCompare(a.fecha)).forEach(e=>{const m=MAQUINA.get(e.maquinaId);todos.push({id:e.folio,folio:e.folio,captura:e.id,a:m?MACHINE_DB[partesId(m.id).code].area:'',m:m?m.nombre:'',w:fmtD(e.fecha)+' '+(e.hora||''),k:'preventive'})});
+  /* El historial guarda los últimos 500; los preventivos más viejos siguen en el registro. Uno cancelado va en su fecha. */
+  Preventivos.todos().filter(e=>(e.revision||e.cancelado)&&e.folio&&!visto.has(e.folio)).sort((a,b)=>Registro.momento(b).localeCompare(Registro.momento(a))).forEach(e=>{
+    const m=MAQUINA.get(e.maquinaId),cuando=Registro.momento(e),i=e.cancelado?todos.findIndex(r=>{const f=Registro.momento(Registro.fechaDe(r.w));return f&&(f<cuando||(f===cuando&&String(r.folio)<e.folio))}):-1;
+    todos.splice(i<0?todos.length:i,0,{id:e.folio,folio:e.folio,captura:e.id,a:m?MACHINE_DB[partesId(m.id).code].area:'',m:m?m.nombre:e.maquina||'',w:fmtD(e.fecha)+' '+(e.hora||''),k:'preventive'});
+  });
   const l=todos.filter(r=>!q||[r.folio,r.id,r.a,r.m,r.w,r.n,r.k].join(' ').toLowerCase().includes(q));
   target.innerHTML=l.length?l.map(r=>{
     const id=esc(r.id||r.folio||''),e=r.k==='daily'?null:Preventivos.porHistorial(r),de=e?esc(e.id):'';
-    const marca=e?(e.revision>1?' · Revisión '+e.revision:'')+(e.estado==='no_liberada'?' · No liberada':''):'';
+    const marca=e&&e.cancelado?' · Cancelado, sin documento':e?(e.revision>1?' · Revisión '+e.revision:'')+(e.estado==='no_liberada'?' · No liberada':''):'';
     return '<div class="rec-folio"><button type="button" class="rec" style="width:100%;text-align:left" data-report-id="'+id+'"><span><b>'+esc(r.folio||r.id||'Reporte anterior')+' · '+esc(r.a||'')+esc(marca)+'</b><span>'+esc(r.m||'')+' · '+esc(r.w||'')+(r.n?' · '+esc(r.n):'')+'</span></span><span>'+(r.k==='daily'?'Diario':'Preventivo')+'</span></button>'
-      +(e?'<div class="rec-acciones"><button type="button" class="link" data-corregir="'+de+'">Corregir</button>'+Array.from({length:e.revision-1},(_,i)=>'<button type="button" class="link" data-revision="'+(i+1)+'" data-de="'+de+'">Ver revisión '+(i+1)+'</button>').join('')+'</div>':'')+'</div>';
+      +(e&&e.revision?'<div class="rec-acciones"><button type="button" class="link" data-corregir="'+de+'">Corregir</button>'+Array.from({length:e.revision-1},(_,i)=>'<button type="button" class="link" data-revision="'+(i+1)+'" data-de="'+de+'">Ver revisión '+(i+1)+'</button>').join('')+'</div>':'')+'</div>';
   }).join(''):'<div class="empty">No hay reportes que coincidan con la búsqueda.</div>';
   target.querySelectorAll('[data-report-id]').forEach(btn=>btn.addEventListener('click',()=>openHistoryReport(btn.getAttribute('data-report-id'))));
   target.querySelectorAll('[data-corregir]').forEach(btn=>btn.addEventListener('click',()=>Preventivos.corregir(btn.dataset.corregir)));
@@ -542,7 +555,7 @@ syncAppState();
 Promise.all([storageReady,new Promise(r=>setTimeout(r,1500))]).then(()=>{
   syncAppState();
   root(AppState.session?'menu':'login');
-  revisarRespaldoAlAbrir().catch(()=>{}).then(()=>revisarNotas()).catch(()=>{});
+  revisarRespaldoAlAbrir().catch(()=>{}).then(()=>Preventivos.avisarIlegibles()).then(()=>revisarNotas()).catch(()=>{});
 });
 setInterval(()=>{if(!document.hidden)revisarNotas().catch(()=>{})},60*60*1000);
 

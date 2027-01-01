@@ -368,7 +368,7 @@
       </div>
       <div class="f"><label for="releaseComments">Comentarios de liberación final</label><textarea id="releaseComments" rows="4" placeholder="Describa cómo se encontró la máquina trabajando en producción, pruebas realizadas y observaciones..." oninput="updateReleaseField()"></textarea></div>
       <div class="f"><label for="releaseLibero">Quién libera</label><input id="releaseLibero" maxlength="80" autocomplete="off" placeholder="Nombre de quien libera la máquina" oninput="saveDraft();pintarNombres('releaseLibero')"><div id="releaseLiberoNombres" class="nombres" role="group" aria-label="Nombres de este equipo" hidden></div></div>
-      <div class="f"><label for="ccmApproval">Visto bueno de CCM (opcional)</label><select id="ccmApproval" onchange="updateReleaseField()"><option value="">Pendiente de visto bueno</option><option value="Aprobado">Aprobado</option><option value="No aprobado">No aprobado</option></select></div>
+      <div class="f"><label for="ccmApproval">Visto bueno de CCM (opcional)</label><select id="ccmApproval" onchange="cambiarCcm()"><option value="">Pendiente de visto bueno</option><option value="Aprobado">Aprobado</option><option value="No aprobado">No aprobado</option></select></div>
     </div>
         <section class="form-section form-signature-section">
       <div class="form-section-heading"><span>02</span><div><h2>Firmas de liberación</h2><p>Opcionales; puede completar una, varias o ninguna</p></div></div>

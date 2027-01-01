@@ -12,7 +12,7 @@ function huellaFirmada(){
   const t=JSON.stringify([f,s.choices,s.ext,readParts()]);let h=0x811c9dc5;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),0x01000193);return (h>>>0).toString(16)+'.'+t.length;
 }
 function borrarFirmas(){
-  sigClear();Runtime.firmado='';$('ccmApproval').value='';pintarLiberar();
+  sigClear();Runtime.firmado='';$('ccmApproval').value='';Runtime.ccm='';pintarLiberar();
   if(Runtime.avisoFirmas)toast('Cambió el reporte: se borraron las firmas.');
   else alert('Cambió el reporte después de firmar.\n\nSe borraron las firmas y el visto bueno de CCM. Hay que firmar de nuevo.');
   Runtime.avisoFirmas=false;

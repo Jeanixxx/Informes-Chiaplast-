@@ -8,15 +8,19 @@ function guardarTarea(tasks,machine,details,aviso){
   if(saveKanban(tasks))toast(aviso);
   else alert('No se guardó la tarea de seguimiento de '+machine+'. El dispositivo está lleno.\n\nAnótela antes de salir:\n'+details);
 }
-/* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez. */
+/* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez, aunque
+   ya esté terminada: esa solo se vuelve a abrir si las fallas son otras. */
 function crearSeguimiento(origen,fallas,folio,nota,de={area:Runtime.area,code:Runtime.code,machine:Runtime.machine}){
-  const tasks=loadKanban(),machine=de.machine||de.area||'',ya=tareaAbierta(tasks,origen);
-  const details=['Folio '+folio,'En falla: '+fallas.join(', '),nota].filter(Boolean).join('\n');
-  if(ya)ya.details=details;
+  const tasks=loadKanban(),machine=de.machine||de.area||'',ya=tareaAbierta(tasks,origen)||tasks.find(t=>t.origen===origen&&!t.noLiberada);
+  const enFalla='En falla: '+fallas.join(', '),details=['Folio '+folio,enFalla,nota].filter(Boolean).join('\n');
+  if(ya&&ya.status==='done'&&String(ya.details||'').split('\n').includes(enFalla)){toast('La tarea de seguimiento de esa falla ya está terminada.');return}
+  if(ya){ya.details=details;if(ya.status==='done')ya.status='todo'}
   else tasks.push(nuevaTarea({title:'Seguimiento · '+machine,area:[de.area,machine&&machine!==de.area?machine:''].filter(Boolean).join(' · '),maquinaId:maquinaId(de.code,de.machine),details,origen}));
   guardarTarea(tasks,machine,details,ya?'La tarea de seguimiento quedó al día.':'Tarea creada en el tablero Kanban.');
 }
-/* Un preventivo no liberado deja un solo pendiente, el mismo aunque se corrija; al liberarse, se termina solo. */
+const pendienteNoLiberada=origen=>loadKanban().some(t=>t.noLiberada&&t.origen===origen&&(t.status||'todo')!=='done');
+/* Un preventivo no liberado deja un solo pendiente, el mismo aunque se corrija. Se termina solo al quedar liberada la
+   máquina, con ese folio o con otro. Uno de fecha anterior no cuenta: después de él se supo que no funcionaba. */
 function tareasDelPreventivo(rec){
   const r=rec.registro,de=rec.estado||{},machine=de.machine||de.area||'',fallas=Registro.enFalla(r);
   const tasks=loadKanban(),suya=tasks.find(t=>t.origen===r.id&&t.noLiberada);
@@ -28,9 +32,10 @@ function tareasDelPreventivo(rec){
     guardarTarea(tasks,machine,details,ya?'El pendiente de Kanban quedó al día.':'Quedó un pendiente en Kanban.');
     return;
   }
-  if(suya&&(suya.status||'todo')!=='done'){
-    suya.details+='\nLiberada el '+fmtD(r.fecha)+', revisión '+r.revision+' de '+r.folio+'.';
-    saveKanban(tasks);moveKanbanTask(suya.id,'done');
+  const suyos=tasks.filter(t=>t.noLiberada&&(t.status||'todo')!=='done'&&(t===suya||(r.maquinaId&&t.maquinaId===r.maquinaId&&Registro.momento(Preventivos.ver(t.origen)||{})<=Registro.momento(r))));
+  if(suyos.length){
+    suyos.forEach(t=>{t.details+='\nLiberada el '+fmtD(r.fecha)+(r.revision>1?', revisión '+r.revision+' de ':', con ')+r.folio+'.'});
+    saveKanban(tasks);suyos.forEach(t=>moveKanbanTask(t.id,'done'));
   }
   if(rec.tarea)crearSeguimiento(r.id,fallas,r.folio,(de.fields&&de.fields.obs||'').trim(),de);
 }

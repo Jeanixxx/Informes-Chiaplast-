@@ -2,37 +2,56 @@
    Cada revisión completa (registro, formulario, filas del reporte y firmas) está en IndexedDB; sus fotos, 15 días.
    En localStorage hay un índice de un renglón por preventivo, para pintar mes y semana sin esperar.
    Siempre se escribe primero IndexedDB y luego el índice. Las dos partes llevan el mismo sello: si al abrir no
-   coincide, la app se cerró entre una y otra, y el índice se vuelve a hacer desde IndexedDB.
+   coincide, la app se cerró entre una y otra, y el índice se vuelve a hacer desde IndexedDB. También si en IndexedDB
+   hay algo que el índice no tiene: pasa con la app abierta en dos ventanas.
    Llaves: «preventivo|id|revisión», «preventivo-fotos|momento|id|revisión» y «preventivo-sello». */
 const Preventivos=(()=>{
   const FOTOS_DIAS=15,SELLO='preventivo-sello',base=()=>RespaldoNucleo.BASES.preventivos;
-  const DEL_INDICE=['id','folio','revision','maquinaId','fecha','hora','estado','hizo','libero','origen','modificado','baja','tipo'];
+  const DEL_INDICE=['id','folio','revision','maquinaId','fecha','hora','estado','hizo','libero','origen','modificado','baja','tipo','maquina'];
+  const NO_ABRE='No se pudo abrir lo guardado en este dispositivo. Cierre la app, vuelva a abrirla e intente otra vez.';
   const llave=(id,rev)=>'preventivo|'+id+'|'+String(rev).padStart(4,'0');
   const rango=p=>IDBKeyRange.bound(p,p+'\uffff');
-  let sello='',indice=new Map();
+  let sello='',indice=new Map(),enBase=null;
+  /* Lo anterior que no se pudo leer, y de cuántos ya se avisó. */
+  let foliosMalos=0,mesesMalos=0,avisados=0;
 
-  function leerIndice(){
-    sello='';indice=new Map();
-    try{const v=JSON.parse(store.get(KEYS.preventivos,'null'));if(v&&Array.isArray(v.lista)){sello=v.sello||'';v.lista.forEach(x=>{if(x&&x.id)indice.set(x.id,x)})}}catch(e){}
+  function indiceGuardado(){
+    let v=null;try{v=JSON.parse(store.get(KEYS.preventivos,'null'))}catch(e){}
+    return v&&Array.isArray(v.lista)?{...v,lista:v.lista.filter(x=>x&&x.id)}:{lista:[]};
   }
-  const guardarIndice=()=>store.set(KEYS.preventivos,JSON.stringify({v:1,sello,lista:[...indice.values()]}));
+  function leerIndice(){const v=indiceGuardado();sello=v.sello||'';avisados=v.ilegibles||0;indice=new Map(v.lista.map(x=>[x.id,x]))}
+  const guardarIndice=()=>store.set(KEYS.preventivos,JSON.stringify({v:1,sello,...(avisados?{ilegibles:avisados}:{}),lista:[...indice.values()]}));
+  /* Otra ventana pudo guardar después de que esta leyó: se queda lo más nuevo de cada preventivo. */
+  function mezclar(){
+    const gana=(a,b)=>(a.revision||0)-(b.revision||0)||(a.p||0)-(b.p||0)||((a.modificado||'')>(b.modificado||'')?1:-1);
+    indiceGuardado().lista.forEach(x=>{const y=indice.get(x.id);if(!y||gana(x,y)>0)indice.set(x.id,x)});
+  }
   /* Renglón del índice. `revision` es la última con documento; `p`, una que empezó y no ha terminado de salir. */
   function anotar(mapa,rec){
     const x=mapa.get(rec.id)||{id:rec.id,folio:rec.registro.folio};
-    if(!rec.documento){if(!(rec.revision<=x.revision))x.p=rec.revision;mapa.set(rec.id,x);return}
+    if(!rec.documento){
+      if(!(rec.revision<=x.revision)){
+        x.p=rec.revision;delete x.cancelado;
+        if(rec.cancelado){x.cancelado=true;['maquinaId','maquina','fecha','hora'].forEach(k=>{if(rec.registro[k])x[k]=rec.registro[k]})}
+      }
+      mapa.set(rec.id,x);return;
+    }
     if(rec.revision<x.revision)return;
     const y={};DEL_INDICE.forEach(k=>{const v=rec.registro[k];if(v)y[k]=v});
     if(x.p>rec.revision)y.p=x.p;
     mapa.set(rec.id,y);
   }
 
-  async function conBase(hacer){const db=await RespaldoNucleo.abrir(base());try{return await hacer(db)}finally{db.close()}}
+  async function conBase(hacer){
+    let db;try{db=await RespaldoNucleo.abrir(base())}catch(e){throw Object.assign(new Error(NO_ABRE),{noAbre:true})}
+    try{return await hacer(db)}finally{db.close()}
+  }
   const pedir=(modo,hacer)=>conBase(db=>transaccion(db,base().almacen,modo,hacer));
   /* Todo o nada. Devuelve false si quedó en IndexedDB pero no cupo el índice. */
   async function guardar(recs,fotos){
     const s=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
     await pedir('readwrite',t=>{recs.forEach(r=>t.put(r));(fotos||[]).forEach(f=>t.put(f));t.put({key:SELLO,sello:s})});
-    sello=s;recs.forEach(r=>anotar(indice,r));return guardarIndice();
+    mezclar();sello=s;recs.forEach(r=>anotar(indice,r));return guardarIndice();
   }
   const leer=(id,rev)=>pedir('readonly',t=>t.get(llave(id,rev)));
   const revisiones=id=>pedir('readonly',t=>t.getAll(rango('preventivo|'+id+'|')));
@@ -55,15 +74,23 @@ const Preventivos=(()=>{
     }finally{db.close()}
   }
   async function cuadrar(){
-    const x=await pedir('readonly',t=>t.get(SELLO));if((x&&x.sello||'')===sello)return;
+    const x=await pedir('readonly',t=>t.get(SELLO)),llaves=await pedir('readonly',t=>t.getAllKeys(rango('preventivo|')));enBase=new Set();
+    const completo=llaves.reduce((si,k)=>{const i=k.lastIndexOf('|'),id=k.slice('preventivo|'.length,i),e=indice.get(id);enBase.add(id);return si&&!!e&&Math.max(e.revision||0,e.p||0)>=Number(k.slice(i+1))},true);
+    if(completo&&(x&&x.sello||'')===sello)return;
     const nuevo=new Map();await recorrer(r=>anotar(nuevo,r));
     indice.forEach((v,k)=>{if(!nuevo.has(k))nuevo.set(k,v)});
     indice=nuevo;sello=x&&x.sello||'';guardarIndice();
   }
   /* Los folios que había antes de esta versión pasan al registro. mtto_hist no se toca. */
   async function traducir(){
-    const faltan=Registro.traducir(getRecent()).filter(x=>!indice.has(x.registro.id));
-    if(faltan.length)await guardar(faltan.map(x=>deRegistro(x.registro,{filas:x.origen.rows||[],archivos:x.origen.files||[]})));
+    const arreglo=x=>Array.isArray(x)?x:[],t=Registro.traducir(historialCrudo()),faltan=t.lista.filter(({registro:{id}})=>!indice.has(id)||(enBase&&!enBase.has(id)));
+    foliosMalos=t.ilegibles;
+    if(faltan.length)await guardar(faltan.map(x=>deRegistro(x.registro,{filas:arreglo(x.origen.rows).filter(Array.isArray),archivos:arreglo(x.origen.files).filter(Boolean)})));
+  }
+  function avisarIlegibles(){
+    tableroAnterior();const n=foliosMalos+mesesMalos;if(n<=avisados)return;
+    avisados=n;guardarIndice();
+    alert((n===1?'No se pudo leer ':'No se pudieron leer ')+[foliosMalos?foliosMalos+(foliosMalos===1?' folio anterior':' folios anteriores'):'',mesesMalos?mesesMalos+(mesesMalos===1?' mes del tablero anterior':' meses del tablero anterior'):''].filter(Boolean).join(' y ')+', porque están dañados.\n\nNo se cuentan. Lo demás está completo y no se borró nada.');
   }
   const borradorDe=x=>{try{return JSON.parse(store.get(x.key,'null'))}catch(e){return null}};
   /* El documento salió, pero la app se cerró antes de pasar al historial o de quitar el borrador. */
@@ -81,14 +108,15 @@ const Preventivos=(()=>{
 
   /* ---------- Consultas ---------- */
   function tableroAnterior(){
-    const r=[];
-    try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),m=k&&k.indexOf(KEYS.pmBoardPrefix)===0?k.slice(KEYS.pmBoardPrefix.length):'';if(!/^\d{4}-\d{2}$/.test(m))continue;const v=JSON.parse(localStorage.getItem(k));if(v&&v.done&&typeof v.done==='object'&&!Array.isArray(v.done))r.push(...Registro.deTablero(m,v.done))}}catch(e){}
+    const r=[],meses=[];mesesMalos=0;
+    try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),m=k&&k.indexOf(KEYS.pmBoardPrefix)===0?k.slice(KEYS.pmBoardPrefix.length):'';if(/^\d{4}-\d{2}$/.test(m))meses.push(m)}}catch(e){}
+    meses.forEach(m=>{try{const v=JSON.parse(store.get(KEYS.pmBoardPrefix+m,'null'));if(v&&v.done&&typeof v.done==='object'&&!Array.isArray(v.done))r.push(...Registro.deTablero(m,v.done))}catch(e){mesesMalos++}});
     return r;
   }
   /* Un renglón por preventivo: los que ya tienen documento, las marcas a mano y las del tablero anterior. */
   const lista=()=>Registro.conTablero([...indice.values()].filter(x=>x.revision),tableroAnterior());
   const ver=id=>indice.get(id);
-  const porHistorial=r=>{if(!r||!Registro.esPreventivo(r))return undefined;if(r.captura)return indice.get(r.captura);const id=Registro.deHistorial(r).id;return indice.get(id)};
+  const porHistorial=r=>{if(!r||!Registro.esPreventivo(r))return undefined;if(r.captura)return indice.get(r.captura);try{return indice.get(Registro.deHistorial(r).id)}catch(e){return undefined}};
 
   /* ---------- Marcas sin formato ---------- */
   async function marcarAMano(maquina,fecha){
@@ -117,13 +145,13 @@ const Preventivos=(()=>{
       ...c,hz:isExt()?Registro.numero(f.motorHz):null,fallas:Registro.fallasDe(c),piezas:readParts().map(p=>({nombre:p.name,cantidad:Registro.numero(p.quantity)})),
       observaciones:[t(f.pmObservations),t(f.obs)].filter(Boolean).join('\n'),comentarios:t(f.releaseComments),
       firmas:{ccm:!!Signatures.ccm.hex,responsable:!!Signatures.responsable.hex,produccion:!!Signatures.production.hex},
-      fotos:Object.values(fotos).flat().length,creado:ahora,modificado:ahora,...(s.choices.gType==='CORRECTIVO'?{tipo:'correctivo'}:{})});
+      fotos:Object.values(fotos).flat().length,creado:ahora,modificado:ahora,...(s.maquinaId?{}:{maquina:s.machine||s.area||''}),...(s.choices.gType==='CORRECTIVO'?{tipo:'correctivo'}:{})});
   }
   /* El orden aguanta que Android cierre la app en cualquier punto: registro → archivos → «documento» → historial y
      tareas → borrador. Si se corta antes de «documento», al reintentar salen el mismo folio y la misma revisión.
      Devuelve false si la persona se arrepiente. */
   async function liberar(){
-    updateReleaseField();
+    updateReleaseField();mezclar();
     const sinLiberar=esCierreNoLiberado(),maquina=Runtime.machine||Runtime.area;
     if(sinLiberar&&!window.confirm('¿Cerrar '+maquina+' como no liberada?\n\nNo cuenta como preventivo hecho. El reporte dirá «NO LIBERADA» y quedará un pendiente en Kanban.'))return false;
     appendFinalReleaseRows();
@@ -145,32 +173,34 @@ const Preventivos=(()=>{
       const llaveFotos='preventivo-fotos|'+String(Date.now()).padStart(14,'0')+'|'+registro.id+'|'+registro.revision,s=getFormState();
       Object.keys(s.signatures).forEach(k=>{s.signatures[k]=Registro.apretar(s.signatures[k])});
       rec={...deRegistro(registro),documento:false,huella,tarea,estado:s,filas:hoja.filter(r=>r[2]!==5),archivos:[],fotos:registro.fotos?llaveFotos:''};
-      let cupo=false;
+      let cupo=false,fallo=null;
       try{
         if(previa&&!previa.documento&&previa.fotos)await pedir('readwrite',t=>{t.delete(previa.fotos)});
         cupo=await guardar([rec],rec.fotos?[{key:llaveFotos,...fotos}]:[]);
-      }catch(x){}
-      if(!cupo)throw new Error('No se liberó: el dispositivo no dejó guardar el preventivo. Su captura sigue en «Preventivos en curso». Libere espacio y vuelva a intentar.');
+      }catch(x){fallo=x}
+      if(!cupo)throw new Error(fallo&&fallo.noAbre?'No se liberó. '+NO_ABRE+' Su captura sigue en «Preventivos en curso».':'No se liberó: el dispositivo no dejó guardar el preventivo. Su captura sigue en «Preventivos en curso». Libere espacio y vuelva a intentar.');
       if(!e)apartarFolio(registro.folio);
     }
     const results=await generateExports(hoja,fileName(),selectedExport('exportChoice'),{ccm:Signatures.ccm,responsable:Signatures.responsable,production:Signatures.production},maquinasDe({code:Runtime.code,machine:Runtime.machine}));
     const salieron=exportFiles(results);
-    rec.archivos=(rec.archivos||[]).filter(a=>!salieron.some(b=>b.name===a.name)).concat(salieron);rec.documento=true;
+    rec.archivos=(rec.archivos||[]).filter(a=>!salieron.some(b=>b.format===a.format)).concat(salieron);rec.documento=true;
     if(!await guardar([rec]))alert('El reporte salió, pero el dispositivo está lleno. Haga un respaldo en Herramientas y libere espacio antes de seguir.');
-    await cerrar(rec);
+    await cerrar(rec,igual);
     /* Lo que está en pantalla es ya lo liberado: si se corrige, el borrador nuevo lleva otra vez refacciones y fotos. */
     Runtime.reponer=true;
-    showDone(results,sinLiberar?'Cerrado como no liberada':registro.revision>1&&!igual?'Revisión '+registro.revision+' generada':'Reporte generado');
+    showDone(results,sinLiberar?'Cerrado como no liberada':registro.revision>1&&!igual?'Revisión '+registro.revision+' generada':'Reporte generado',sinLiberar);
+    if(sinLiberar&&pendienteNoLiberada(registro.id))$('rMsg').textContent+='. El pendiente quedó en Kanban';
     if(registro.tipo==='correctivo')$('rMsg').textContent+='. Es correctivo: no cuenta como preventivo del mes.';
     return true;
   }
-  /* Lo que sigue después del documento. Se puede repetir sin duplicar nada. */
-  async function cerrar(rec){
+  /* Lo que sigue después del documento. Se puede repetir sin duplicar nada. Imprimir otra vez lo mismo no toca Kanban. */
+  async function cerrar(rec,igual){
     const r=rec.registro,s=rec.estado||{},archivos=rec.archivos||[];
     guardarEnHistorial({id:r.folio,folio:r.folio,revision:r.revision,captura:r.id,n:archivos.map(a=>a.name).join(', '),files:archivos,a:s.area,m:s.machine||'',maquinaId:r.maquinaId,w:fmtD(r.fecha)+' '+r.hora,k:'preventive',rows:rec.filas});
-    tareasDelPreventivo(rec);
-    /* El reporte ya lleva las fotos: se borra lo guardado para que el siguiente preventivo de esta máquina no las herede. */
-    try{await clearPreventiveWorkspace(s.code,s.machine||s.area)}catch(e){toast('Reporte generado, pero no se pudo limpiar la evidencia guardada de la máquina.')}
+    if(!igual)tareasDelPreventivo(rec);
+    /* El reporte ya lleva las fotos: se borra lo guardado para que el siguiente preventivo de esta máquina no las herede.
+       Una corrección lleva sus refacciones en su borrador: la lista suelta no es suya. */
+    try{await clearPreventiveWorkspace(s.code,s.machine||s.area,r.revision>1)}catch(e){toast('Reporte generado, pero no se pudo limpiar la evidencia guardada de la máquina.')}
     /* El borrador se quita al final: mientras esté, un cierre a la mitad se termina al volver a abrir. */
     const quedan=draftIndex().filter(x=>{const b=borradorDe(x);if(!b||b.captura!==r.id||(b.corrige||0)>r.revision)return true;store.del(x.key);return false});
     store.set(KEYS.preventiveDrafts,JSON.stringify(quedan));
@@ -178,8 +208,10 @@ const Preventivos=(()=>{
 
   /* ---------- Corregir un folio ya liberado ---------- */
   async function corregir(id){
-    const e=indice.get(id);let rec=null;try{rec=e&&await leer(id,e.revision)}catch(x){}
-    if(!rec||!rec.estado){alert((e?e.folio+' ':'')+'se hizo con una versión anterior de la app, que no guardaba lo capturado.\n\nSe puede consultar, pero no corregir.');return}
+    mezclar();const e=indice.get(id);let rec=null;
+    try{rec=e&&await leer(id,e.revision)}catch(x){alert('No se puede corregir ahora. '+NO_ABRE);return}
+    if(!rec){alert(noEncontrado(e&&e.folio||'ese folio'));return}
+    if(!rec.estado){alert(e.folio+' se hizo con una versión anterior de la app, que no guardaba lo capturado.\n\nSe puede consultar, pero no corregir.');return}
     const s=JSON.parse(JSON.stringify(rec.estado)),maquina=s.machine||s.area,pendiente=(()=>{try{return JSON.parse(store.get(KEYS.draft(false,s.code,maquina),'null'))}catch(x){return null}})();
     if(pendiente&&pendiente.captura===id){resumePreventiveDraft(KEYS.draft(false,s.code,maquina));return}
     if(pendiente){alert('Hay otro preventivo de '+maquina+' sin terminar.\n\nTermínelo o elimínelo en «Preventivos en curso» antes de corregir '+e.folio+'.');return}
@@ -187,7 +219,8 @@ const Preventivos=(()=>{
     if(rec.fotos&&!f&&!window.confirm('Las fotos de '+e.folio+' ya no están en la app: se guardan '+FOTOS_DIAS+' días. Siguen en el archivo anterior.\n\nLa revisión nueva sale sin ellas si no las agrega otra vez. ¿Corregir?'))return;
     Object.keys(s.signatures||{}).forEach(k=>{s.signatures[k]=Registro.soltar(s.signatures[k])});
     resetRuntime('preventive',{area:s.area||s.code,code:s.code,machine:s.machine||''});await startCheck('preventive');
-    renderParts(rec.registro.piezas.map(p=>({name:p.nombre,quantity:p.cantidad})));
+    /* Como se escribieron: «2.50» no es lo mismo que 2.5 para la huella de las firmas. */
+    renderParts(s.refacciones||rec.registro.piezas.map(p=>({name:p.nombre,quantity:p.cantidad})));
     preventivePhotos={before:f?f.antes:[],after:f?f.despues:[]};renderPreventivePhotos();
     partsPhotosDraft=f?f.refacciones:[];renderPartsPhotos();
     s.release={...s.release,status:'in_progress'};setFormState(s);updateDowntimeTotal();
@@ -195,20 +228,49 @@ const Preventivos=(()=>{
     if(!avisarFirmas()){setFormState(null);Captura=null;history.back();return}
     pintarCorreccion();
   }
+  /* La app se cerró al empezar a corregir, con el borrador guardado y las fotos todavía no: se toman de la revisión.
+     `faltan` dice cuáles no están; si la persona las quitó todas, sí hay registro y no faltan. */
+  async function reponerFotos(id,faltan){
+    const e=indice.get(id);if(!e||!e.revision||!faltan.some(Boolean))return;
+    let rec=null,f=null;try{rec=await leer(id,e.revision);if(rec&&rec.fotos)f=await pedir('readonly',t=>t.get(rec.fotos))}catch(x){}
+    if(!rec||!rec.fotos||Runtime.captura!==id)return;
+    if(!f){toast('Las fotos de '+e.folio+' ya no están en la app. Siguen en el archivo anterior.');return}
+    if(faltan[0]){partsPhotosDraft=f.refacciones;renderPartsPhotos()}
+    if(faltan[1]){preventivePhotos={before:f.antes,after:f.despues};renderPreventivePhotos()}
+    Runtime.reponer=true;
+  }
+  /* Se elimina un preventivo que ya había apartado folio y nunca sacó documento: el folio queda dicho, no cuenta ni se envía. */
+  async function cancelar(id){
+    const e=indice.get(id);if(!e||e.revision||!e.p)return;
+    const r=await leer(id,e.p);if(r)await guardar([{...r,cancelado:true,registro:{...r.registro,baja:true}}]);
+  }
 
   /* ---------- Archivo para Statistics ---------- */
-  async function armarArchivo(){
+  const noEncontrado=de=>'No se encontró lo capturado de '+de+'. Restaure un respaldo en Herramientas.';
+  /* faltan: los que están en el índice y no en IndexedDB. */
+  async function armar(){
     const grupos=new Map();
     await recorrer(r=>{if(!r.documento)return;const g=grupos.get(r.id)||[];g.push(r.registro);grupos.set(r.id,g)});
     const guardados=[...grupos.values()],ya=new Set(grupos.keys());
-    return Registro.archivo(guardados.concat(tableroAnterior().filter(r=>!ya.has(r.id)).map(r=>[r])),{equipo:claveTablet(),creado:new Date().toISOString()});
+    return {faltan:[...indice.values()].filter(x=>x.revision&&!ya.has(x.id)).length,
+      archivo:Registro.archivo(guardados.concat(tableroAnterior().filter(r=>!ya.has(r.id)).map(r=>[r])),{equipo:claveTablet(),creado:new Date().toISOString()})};
   }
+  const armarArchivo=async()=>(await armar()).archivo;
 
   leerIndice();
-  return {preparar,guardar,leer,revisiones,lista,ver,porHistorial,marcarAMano,quitarMarcas,liberar,corregir,armarArchivo,todos:()=>[...indice.values()]};
+  return {preparar,guardar,leer,revisiones,lista,ver,porHistorial,marcarAMano,quitarMarcas,liberar,corregir,reponerFotos,cancelar,armar,armarArchivo,noEncontrado,avisarIlegibles,todos:()=>[...indice.values()]};
 })();
 
 const esCierreNoLiberado=()=>!isDaily()&&Registro.noLiberada($('releaseMachineStatus').value,$('ccmApproval').value);
+/* Visto bueno de CCM: si con él cambia que la máquina quede liberada o no, lo firmado ya no es lo mismo. */
+function cambiarCcm(){
+  const c=$('ccmApproval'),antes=Runtime.ccm||'',ahora=c.value,no=v=>Registro.noLiberada($('releaseMachineStatus').value,v);
+  if(no(antes)!==no(ahora)&&hayFirmas()){
+    if(!window.confirm('Este reporte ya tiene firmas. Con ese visto bueno, la máquina '+(no(ahora)?'queda como no liberada':'queda liberada')+': se borran las firmas y hay que firmar de nuevo.\n\n¿Cambiarlo?')){c.value=antes;return}
+    Runtime.avisoFirmas=true;borrarFirmas();c.value=ahora;
+  }
+  Runtime.ccm=ahora;updateReleaseField();
+}
 const textoLiberar=()=>esCierreNoLiberado()?'Cerrar como no liberada':'Liberar y generar reporte';
 function pintarLiberar(){const b=$('sendBtn');if(b&&!b.disabled)b.textContent=textoLiberar()}
 /* Nombre de quien usa la app, si se ha identificado. */
@@ -256,23 +318,24 @@ const hojaDato=(t,v,nota)=>'<div class="plano-dato"><span>'+esc(t)+'</span><b>'+
 
 /* ---------- Historial: revisiones y envío ---------- */
 async function verRevision(id,rev){
-  let r=null;try{r=await Preventivos.leer(id,rev)}catch(e){}
-  if(!r){toast('No se pudo leer esa revisión.');return}
+  let r=null;try{r=await Preventivos.leer(id,rev)}catch(e){toast(e.message);return}
+  if(!r){const e=Preventivos.ver(id);alert(Preventivos.noEncontrado(e&&e.folio||'esa revisión'));return}
   const filas=(r.filas||[]).filter(f=>f[2]!==3&&f[2]!==4&&f[2]!==5),archivo=(r.archivos||[]).find(a=>/\.pdf$/i.test(a.name))||(r.archivos||[])[0];
   abrirHoja(hojaAlto(r.registro.folio,'Revisión '+r.revision+(r.registro.estado==='no_liberada'?' · No liberada':''))
     +'<div class="confirm-summary">'+filas.map(f=>f[2]===1?'<div class="h2">'+esc(f[0])+'</div>':'<div class="row"><span>'+esc(f[0])+'</span><b>'+esc(f[1]||'—')+'</b></div>').join('')+'</div>'
     +(archivo&&Bridge.has('openSavedReport')?'<div class="plano-acciones"><button type="button" class="btn btn-p" id="hojaArchivo">Abrir archivo</button></div>':''));
   const b=$('hojaArchivo');if(b)b.onclick=()=>{if(Bridge.openSavedReport(archivo.name,archivo.mime)!=='ok')toast('No se pudo abrir el archivo. Compruebe que siga en Descargas/Chiaplast.')};
 }
-function pintarEnvio(){const b=$('enviarPreventivos');if(b)b.textContent='Enviar archivo a Statistics ('+Preventivos.lista().filter(x=>!x.baja&&x.tipo!=='correctivo').length+')'}
+function pintarEnvio(){const b=$('enviarPreventivos');if(b)b.textContent='Enviar archivo a Statistics ('+Registro.vigentes(Preventivos.lista()).length+')'}
 async function enviarPreventivos(){
   const b=$('enviarPreventivos');b.disabled=true;
   try{
-    const a=await Preventivos.armarArchivo(),d=new Date(),n=a.registros.filter(x=>!x.baja).length;
-    if(!a.total){toast('Todavía no hay preventivos que enviar.');return}
+    const {archivo:a,faltan}=await Preventivos.armar(),d=new Date(),n=Registro.vigentes(a.registros).length,otros=a.total-n;
+    if(faltan)alert(Preventivos.noEncontrado(faltan+(faltan===1?' preventivo':' preventivos'))+(a.total?'\n\nEl archivo sale con lo demás.':''));
+    if(!a.total){if(!faltan)toast('Todavía no hay preventivos que enviar.');return}
     LastExports.length=0;
     const modo=await exportReport(new Blob([JSON.stringify(a)],{type:'application/json'}),'Preventivos-Informes-'+fechaLocal().replaceAll('-','')+'-'+pad(d.getHours())+pad(d.getMinutes())+'.json','application/json');
-    toast((modo==='android-saved'?'Guardado en Descargas/Chiaplast: ':'Archivo listo: ')+n+(n===1?' preventivo.':' preventivos.'));
+    toast((modo==='android-saved'?'Guardado en Descargas/Chiaplast: ':'Archivo listo: ')+n+(n===1?' preventivo.':' preventivos.')+(otros?' También '+(otros===1?'va 1 que ya no cuenta.':'van '+otros+' que ya no cuentan.'):''));
     if(modo==='android-saved')shareLast(0);
   }catch(e){alert('No se hizo el archivo. '+(e&&e.message||''))}
   finally{b.disabled=false;pintarEnvio()}

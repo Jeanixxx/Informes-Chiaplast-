@@ -32,10 +32,15 @@ function getFormState(){
   FORM_FIELDS.text.forEach(id=>{const el=$(id);if(el&&!(daily&&FORM_FIELDS.pmOnly.includes(id)))s.fields[id]=el.value});
   FORM_FIELDS.choice.forEach(id=>{s.choices[id]=$(id).dataset.v||''});
   if(!daily){s.captura=Runtime.captura;s.signatures={ccm:Signatures.ccm.hex,responsable:Signatures.responsable.hex,production:Signatures.production.hex};s.firmado=Runtime.firmado||'';
+    /* Como están escritas. Solo las usa la corrección de un folio; un preventivo nuevo tiene su lista por máquina. */
+    s.refacciones=readParts();
     /* Borrador de una corrección: qué revisión ya tiene documento. */
     const e=Preventivos.ver(s.captura);if(e&&e.revision)s.corrige=e.revision}
   return s;
 }
+
+/* Lo que está abierto corrige un folio que ya tiene documento. */
+const corrigiendo=()=>!isDaily()&&!!(Preventivos.ver(Runtime.captura)||{}).revision;
 
 function setFormState(s){
   s=s||{};const f=s.fields||{},c=s.choices||{},sg=s.signatures||{};
@@ -46,7 +51,7 @@ function setFormState(s){
     x.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===v))});
   extLoad(s.ext||{});
   restoreSignature('ccm',sg.ccm||'');restoreSignature('responsable',sg.responsable||'');restoreSignature('production',sg.production||'');
-  Runtime.firmado=s.firmado||'';Runtime.captura=s.captura||Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  Runtime.ccm=$('ccmApproval').value;Runtime.firmado=s.firmado||'';Runtime.captura=s.captura||Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   Signatures.ccm.name=($('ccmName').value||'').trim();Signatures.responsable.name=($('respSigName').value||'').trim();Signatures.production.name=($('productionName').value||'').trim();
 }
 

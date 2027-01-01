@@ -56,7 +56,7 @@ const filasDe=s=>s.split('\r\n').map(l=>l.replace(/^\ufeff/,'').slice(1,-1).spli
     ok([pdf,xls].every(s=>/Quién lo hizo/.test(s===pdf?s:s)&&/Técnico 1, Técnico 2/.test(s)&&/Liberó/.test(s)&&/Persona A/.test(s)),'el PDF y el Excel dicen quién lo hizo y quién liberó');
     ok(!/NO LIBERADA|Revisi.n 2/.test(pdf+xls),'y no dicen nada de más');
     a.ev('openPreventiveBoard()');celda(a,'DIM:BM-1').click();const h=hoja(a).textContent;ok(h.includes(r.folio)&&/Técnico 1, Técnico 2/.test(h)&&/Persona A/.test(h)&&!/Quitar/.test(h),'al tocarla en el tablero: folio, fecha y quién, sin poder quitarla');
-    a.w.history.back();await a.sleep(30);ok(hoja(a).hidden&&a.scr()==='preventiveBoard','Atrás cierra la hoja y deja el tablero');
+    a.w.history.back();for(let i=0;i<50&&!hoja(a).hidden;i++)await a.sleep(10);ok(hoja(a).hidden&&a.scr()==='preventiveBoard','Atrás cierra la hoja y deja el tablero');
     await a.ev('pmExportCsv()');const csv=filasDe(d.descargas.at(-1).b.toString());igual(csv[0],['Zona','Máquina','Preventivo','Fecha','maquinaId','Folio','Quién','Estado'],'el CSV agrega Folio, Quién y Estado al final');igual(csv.find(f=>f[4]==='DIM:BM-1'),['DIM','BM-1','Hecho','05/01/2027','DIM:BM-1',r.folio,'Técnico 1, Técnico 2','Liberada'],'con los datos del registro');
     ok(!Object.keys(d.verLs()).some(k=>/^mtto_pm_board/.test(k)),'nadie escribe el tablero anterior');ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
   });
@@ -170,14 +170,15 @@ const filasDe=s=>s.split('\r\n').map(l=>l.replace(/^\ufeff/,'').slice(1,-1).spli
   await caso('I. Archivo para Statistics',async()=>{
     const r=await armar(),x=JSON.parse(fs.readFileSync(RUTA,'utf8'));igual(r.archivo,x,'el ejemplo guardado es el que hace la app');ok(r.nombre==='Preventivos-Informes-20270108-1805.json','se llama '+r.nombre);
     const por=f=>x.registros.find(f),b=por(y=>y.maquinaId==='DIM:BM-1'),s=por(y=>y.maquinaId==='EXT1:SILO 2'),k=por(y=>y.maquinaId==='CAM:BK-2');
-    igual([x.formato,x.v,x.equipo,x.total,x.registros.length],['chiaplast-preventivos',1,'K7',7,7],'forma y cuenta');igual([b.minutos,b.fallas,b.piezas],[150,1,[{nombre:'Rodamiento',cantidad:2}]],'BM-1');
+    igual([x.formato,x.v,x.equipo,x.total,x.registros.length],['chiaplast-preventivos',1,'K7',9,9],'forma y cuenta');igual([b.minutos,b.fallas,b.piezas],[150,1,[{nombre:'Rodamiento',cantidad:2}]],'BM-1');
     ok(s.minutos===null&&s.hz===null&&s.mediciones.length===9&&s.mediciones.every(y=>y.temp===null&&y.amp===null),'SILO sin lecturas: sin dato, ningún número inventado');igual([k.revision,k.minutos,k.anteriores.map(y=>[y.revision,y.minutos,y.folio===k.folio])],[2,105,[[1,60,true]]],'un folio en revisión 2 lleva adentro la 1');
-    igual(x.registros.map(y=>y.origen+(y.baja?' baja':'')+(y.estado==='no_liberada'?' no':'')),['historial','tablero baja','informes','informes','informes no','informes','mano'],'lleva todo: anterior, marca quitada, no liberada y a mano');
-    ok(!/data:image|"ccmSig|"signatures"/.test(JSON.stringify(x)),'sin fotos ni dibujos de firma');const a=r.app;ok(/Guardado en Descargas\/Chiaplast: 6 preventivos/.test(a.log.toasts.at(-1)),'dice cuántos lleva');
-    a.ev("root('notes')");ok(/Enviar archivo a Statistics \(6\)/.test(a.$('enviarPreventivos').textContent),'el botón también, en el historial');await a.ev('enviarPreventivos()');const y=JSON.parse(r.dev.descargas.at(-1).b.toString());igual(y.registros,x.registros,'enviarlo otra vez da lo mismo');
+    igual(x.registros.map(y=>y.origen+(y.baja?' baja':'')+(y.estado==='no_liberada'?' no':'')),['historial','historial','tablero baja','informes','informes','informes no','informes','informes','mano'],'lleva todo: anteriores, marca quitada, no liberada y a mano');
+    const c=por(y=>y.maquinaId==='CAM:BK-3'),q=por(y=>y.folio==='MTTO-2026-K7-00010');igual([c.tipo,c.revision,c.anteriores.map(y=>y.tipo||'')],['correctivo',2,['']],'el que pasó a correctivo va, y lo dice solo en la última revisión');igual([q.maquinaId,q.maquina,x.registros.filter(y=>'maquina' in y).length],['','BOMBA DE AGUA',1],'el de una máquina que no está en la lista lleva su nombre; los demás no');
+    ok(!/data:image|"ccmSig|"signatures"/.test(JSON.stringify(x)),'sin fotos ni dibujos de firma');const a=r.app;ok(/Guardado en Descargas\/Chiaplast: 7 preventivos\. También van 2 que ya no cuentan/.test(a.log.toasts.at(-1)),'dice cuántos lleva');
+    a.ev("root('notes')");ok(/Enviar archivo a Statistics \(7\)/.test(a.$('enviarPreventivos').textContent),'el botón también, en el historial');await a.ev('enviarPreventivos()');const y=JSON.parse(r.dev.descargas.at(-1).b.toString());igual(y.registros,x.registros,'enviarlo otra vez da lo mismo');
     /* un correctivo hecho en el formato de preventivo */
     await bm1(a,{maq:'BM-5'});a.$('gType').children[1].click();a.toRelease();await a.release();ok(/no cuenta como preventivo/.test(a.$('rMsg').textContent)&&!hecho(a,'DIM:BM-5').hecha,'un CORRECTIVO se guarda, pero no cuenta como preventivo del mes y lo dice');
-    igual((await a.ev('Preventivos.armarArchivo()')).total,7,'ni viaja a Statistics como preventivo');a.close();
+    igual((await a.ev('Preventivos.armarArchivo()')).total,9,'ni viaja a Statistics como preventivo');a.close();
     const v=await abrir(new Device());await v.ev('enviarPreventivos()');ok(!v.dev.descargas.length&&/Todavía no hay/.test(v.log.toasts.at(-1)),'sin preventivos no hace un archivo vacío');v.close();
   });
 
@@ -214,6 +215,128 @@ const filasDe=s=>s.split('\r\n').map(l=>l.replace(/^\ufeff/,'').slice(1,-1).spli
     a.ev("AppState.user='Usuario local'");await a.prev('DIM','BM-3');const chips=()=>[...a.$('pmHizoNombres').children];igual(chips().map(b=>b.textContent),['Técnico 7','Técnico 8'],'después sugiere los nombres de este equipo');chips()[1].click();chips()[0].click();ok(a.$('pmHizo').value==='Técnico 8, Técnico 7'&&chips().every(b=>b.getAttribute('aria-pressed')==='true'),'se puede tocar más de uno');chips()[1].click();ok(a.$('pmHizo').value==='Técnico 7','y quitarlo');
     a.fill();a.toRelease();a.sign('ccmSigPad');a.set('releaseLibero','Persona B');ok(a.ev('hayFirmas()'),'decir quién libera no borra firmas');a.click('Editar preventivo');a.set('pmHizo','Técnico 9');ok(!a.ev('hayFirmas()'),'cambiar quién lo hizo después de firmar, sí');
     a.close();const b=await abrir(d);b.ev('openPreventiveDrafts()');b.click(/^Continuar/);await b.sleep(60);ok(b.$('pmHizo').value==='Técnico 9','queda en el borrador');b.close();
+  });
+
+  /* ----- Correcciones de la segunda revisión ----- */
+  const elegir=(a,t)=>[...a.$('gType').children].find(b=>b.textContent.trim()===t).click();
+  const corregir=(a,id)=>a.ev('Preventivos.corregir('+JSON.stringify(id)+')');
+  const nuevoYa=async(a,maq,o={})=>{await a.prev(o.area||'DIM',maq);a.fill();if(o.falla)punto(a,'ESTADO DE BALEROS','Falla');if(o.pieza)pieza(a,'Rodamiento',o.pieza);a.toRelease();const id=a.ev('Runtime.captura');a.fmt('pdf');await a.release(o.st);return id};
+  const deArchivo=async a=>JSON.parse(JSON.stringify(await a.ev('Preventivos.armarArchivo()')));
+  const esperar=async(a,f)=>{for(let i=0;i<60&&!f();i++)await a.sleep(10)};
+  const estilo=fs.readFileSync(path.join(__dirname,'..','www','css','main.css'),'utf8');
+
+  await caso('M. Correctivo: decide la última revisión',async()=>{
+    for(const [de,a_] of [['CORRECTIVO','PREVENTIVO'],['PREVENTIVO','CORRECTIVO'],['CORRECTIVO','CORRECTIVO']]){
+      const a=await abrir(new Device());await a.prev('DIM','BM-1');a.fill();elegir(a,de);a.toRelease();const id=a.ev('Runtime.captura');await a.release();
+      await corregir(a,id);elegir(a,a_);a.set('obs','otra');a.toRelease();await a.release();
+      const f=await deArchivo(a),x=f.registros[0],cuenta=a_==='PREVENTIVO'?1:0;a.ev('pintarEnvio()');
+      igual([!!hecho(a,'DIM:BM-1').hecha,f.total,x?x.tipo||'':'-',x?x.anteriores.map(y=>y.tipo||''):'-',a.$('enviarPreventivos').textContent],
+        a_==='PREVENTIVO'?[true,1,'',['correctivo'],'Enviar archivo a Statistics (1)']:de==='PREVENTIVO'?[false,1,'correctivo',[''],'Enviar archivo a Statistics (0)']:[false,0,'-','-','Enviar archivo a Statistics (0)'],de+' → '+a_+': mes, archivo y botón');
+      if(f.total){await a.ev('enviarPreventivos()');ok(new RegExp(': '+cuenta+' preventivo').test(a.log.toasts.at(-1))&&/va 1 que ya no cuenta/.test(a.log.toasts.at(-1))===!cuenta,'al enviar dice el mismo número que el botón: '+a.log.toasts.at(-1))}
+      a.close();
+    }
+    const b=await abrir(new Device()),r=(id,x)=>({id,folio:id,revision:1,maquinaId:'DIM:BM-1',fecha:'2027-01-05',hora:'10:00',estado:'liberada',origen:'informes',modificado:'2027-01-05T10:00:00.000Z',...x}),manda=l=>b.ev("Registro.mes("+JSON.stringify(l)+",'2027-01').get('DIM:BM-1').hecha.id");
+    igual([[r('a',{hora:'11:00'}),r('b')],[r('a',{modificado:'2027-01-06T10:00:00.000Z'}),r('b')],[r('a'),r('b')],[r('b'),r('a')]].map(manda),['a','a','b','b'],'el folio que manda: fecha y hora, luego modificado, luego identificador; no depende del orden');b.close();
+  });
+
+  await caso('N. Firmas: el visto bueno de CCM y las cantidades como se escribieron',async()=>{
+    const a=await abrir(new Device()),n=()=>a.log.confirms.length;await bm1(a);a.toRelease();a.set('releaseMachineStatus',BIEN);a.sign('ccmSigPad');a.sign('productionSigPad');
+    a.set('ccmApproval','Aprobado');ok(!n()&&a.ev('hayFirmas()'),'aprobar lo que ya quedaba liberado no toca las firmas');
+    a.answers=[false];a.set('ccmApproval','No aprobado');ok(n()===1&&/queda como no liberada/.test(a.log.confirms[0][0])&&a.$('ccmApproval').value==='Aprobado'&&a.ev('hayFirmas()')&&a.$('sendBtn').textContent==='Liberar y generar reporte','pasar a «No aprobado» con firmas pregunta; si no, todo sigue igual');
+    a.set('ccmApproval','No aprobado');ok(!a.ev('hayFirmas()')&&a.$('ccmApproval').value==='No aprobado'&&a.$('sendBtn').textContent==='Cerrar como no liberada','si sí, se borran las firmas y se queda el valor nuevo');
+    const id=a.ev('Runtime.captura');a.sign('ccmSigPad');await a.release(null);await corregir(a,id);a.toRelease();const k=n();a.answers=[false];a.set('ccmApproval','Aprobado');ok(n()===k+1&&/queda liberada/.test(a.log.confirms.at(-1)[0])&&a.$('ccmApproval').value==='No aprobado'&&a.ev('hayFirmas()'),'al revés también: de no liberada a liberada');
+    a.set('ccmApproval','Aprobado');await a.release(null);igual((await revs(a,id)).map(x=>[x.revision,x.registro.estado,x.registro.ccm,x.registro.firmas.ccm]),[[1,'no_liberada','No aprobado',true],[2,'liberada','Aprobado',false]],'la revisión 2 no lleva la firma de la 1');a.close();
+    const b=await abrir(new Device());await b.prev('DIM','BM-1');b.fill();pieza(b,'Aceite','2.50');b.toRelease();b.sign('ccmSigPad');const j=b.ev('Runtime.captura');await b.release();b.click('Volver al menú');await corregir(b,j);b.click('Revisar reporte');b.click('Marcar listo para liberación');
+    ok(b.ev('hayFirmas()')&&b.ev('readParts()[0].quantity')==='2.50','«2.50» vuelve como se escribió y no borra las firmas');igual((await revs(b,j))[0].registro.piezas,[{nombre:'Aceite',cantidad:2.5}],'en el registro es el número 2.5');b.close();
+  });
+
+  await caso('O. Una corrección no ensucia el siguiente preventivo',async()=>{
+    const d=new Device();let a=await abrir(d);const suelta=x=>x.ev("store.get('mtto_parts_DIM_BM-1','')"),id=await nuevoYa(a,'BM-1',{pieza:2});a.click('Volver al menú');
+    await corregir(a,id);a.click('Revisar reporte');ok(!suelta(a)&&!a.ev('draftIndex().length'),'revisar una corrección no deja refacciones sueltas ni borrador');a.ev("root('menu')");await a.prev('DIM','BM-1');ok(!a.ev('readParts().length')&&a.ev('Runtime.captura')!==id,'el preventivo nuevo empieza sin las refacciones del folio');
+    a.ev("root('menu')");await corregir(a,id);pieza(a,'Rodamiento',5);ok(!suelta(a)&&a.ev('draftIndex().length')===1,'cambiar solo la cantidad ya es una corrección en curso');a.close();
+    a=await abrir(d);a.ev('openPreventiveDrafts()');a.click(/^Continuar/);await a.sleep(60);igual([a.ev('Runtime.captura')===id,JSON.parse(a.ev('JSON.stringify(readParts())'))],[true,[{name:'Rodamiento',quantity:'5'}]],'y sobrevive a cerrar la app');
+    a.toRelease();await a.release();igual((await revs(a,id)).map(x=>x.registro.piezas[0].cantidad),[2,5],'la revisión 2 lleva 5');a.close();
+    /* lo escrito para otro preventivo antes de corregir */
+    a=await abrir(new Device());const i2=await nuevoYa(a,'BM-1',{pieza:2});a.click('Volver al menú');await a.prev('DIM','BM-1');pieza(a,'Banda',1);a.ev("root('menu')");await corregir(a,i2);pieza(a,'Rodamiento',3);a.ev("window.__k=draftIndex()[0].key;openPreventiveDrafts()");await a.ev('deletePreventiveDraft(__k)');ok(/Banda/.test(suelta(a)),'descartar la corrección no borra la lista que ya estaba');a.close();
+    /* corte en cada escritura al empezar a corregir */
+    const malas=[];let cortes=0;
+    for(let k=1;k<=9;k++){
+      const e=new Device();let b=await abrir(e,{wait:60});await b.prev('DIM','BM-1');b.fill();b.click('Tomar foto antes');await b.lastPhoto;b.ev('capturePartsPhoto()');await b.lastPhoto;b.toRelease();const i=b.ev('Runtime.captura');await b.release();b.click('Volver al menú');
+      await corregir(b,i);e.paso=0;e.golpe=k;try{b.set('obs','cambio')}catch(x){}await b.sleep(40);const murio=e.muerto;b.close();e.golpe=0;if(!murio)break;
+      b=await abrir(e,{wait:60});if(b.ev('draftIndex().length')){cortes++;b.ev('openPreventiveDrafts()');b.click(/^Continuar/);await b.sleep(80);const q=[b.ev('preventivePhotos.before.length'),b.ev('partsPhotosDraft.length'),b.$('obs').value];if(JSON.stringify(q)!=='[1,1,"cambio"]')malas.push([k,q]);b.toRelease();await b.release();const v=(await revs(b,i)).map(x=>x.registro.fotos);if(JSON.stringify(v)!=='[2,2]')malas.push([k,v])}b.close();
+    }
+    ok(cortes>0,'hubo '+cortes+' cortes con el borrador ya guardado');igual(malas,[],'al retomar, las fotos que no alcanzaron a guardarse se toman de la revisión');
+    /* quitarlas a propósito no las regresa */
+    const g=new Device();let c=await abrir(g);await c.prev('DIM','BM-1');c.fill();c.click('Tomar foto antes');await c.lastPhoto;c.toRelease();const i3=c.ev('Runtime.captura');await c.release();c.click('Volver al menú');await corregir(c,i3);await c.ev("removePreventivePhoto('before',0)");await c.sleep(30);c.close();
+    c=await abrir(g);c.ev('openPreventiveDrafts()');c.click(/^Continuar/);await c.sleep(80);ok(c.ev('preventivePhotos.before.length')===0,'una foto quitada a propósito no regresa');c.close();
+  });
+
+  await caso('P. Kanban',async()=>{
+    const a=await abrir(new Device()),t=id=>tareas(a).filter(x=>x.origen===id).map(x=>[x.title,x.status]),mover=(id,s)=>a.ev('moveKanbanTask('+JSON.stringify(tareas(a).find(x=>x.origen===id).id)+','+JSON.stringify(s)+')');
+    const id=await nuevoYa(a,'BM-1',{falla:true});mover(id,'done');
+    await corregir(a,id);a.toRelease();await a.release(null);igual([a.$('rTitle').textContent,t(id)],['Reporte generado',[['Seguimiento · BM-1','done']]],'imprimir otra vez lo mismo no toca la tarea terminada');
+    await corregir(a,id);a.set('obs','solo una nota');a.toRelease();await a.release(null);igual(t(id),[['Seguimiento · BM-1','done']],'una revisión con las mismas fallas no crea otra ni la reabre');
+    await corregir(a,id);punto(a,'ESTADO DE RODILLOS','Falla');a.toRelease();await a.release(null);igual(t(id),[['Seguimiento · BM-1','todo']],'con fallas distintas se reabre la misma');ok(/ESTADO DE RODILLOS/.test(tareas(a)[0].details),'y dice las de ahora');a.click('Volver al menú');
+    const no=await nuevoYa(a,'BM-2',{st:NO});mover(no,'done');await corregir(a,no);a.toRelease();await a.release(null);igual(t(no),[['No liberada · BM-2','done']],'reimprimir una no liberada tampoco reabre el pendiente');ok(!/quedó en Kanban/.test(a.$('rMsg').textContent),'y no dice que quedó uno');
+    mover(no,'todo');a.click('Volver al menú');const otra=await nuevoYa(a,'BM-3',{st:NO});a.click('Volver al menú');
+    await a.prev('DIM','BM-2');a.fill();a.set('d','2027-01-02');a.toRelease();await a.release();igual(t(no),[['No liberada · BM-2','todo']],'un preventivo de fecha anterior no cierra el pendiente');a.click('Volver al menú');
+    await nuevoYa(a,'BM-2');igual([t(no),t(otra)],[[['No liberada · BM-2','done']],[['No liberada · BM-3','todo']]],'un folio nuevo liberado termina el pendiente de esa máquina, y solo de esa');ok(/Liberada el 05\/01\/2027, con MTTO-/.test(tareas(a).find(x=>x.origen===no).details),'con su nota');a.close();
+  });
+
+  await caso('Q. El historial abre el archivo que es',async()=>{
+    const d=new Device();d.ls={mtto_tablet:'K7'};const a=await abrir(d);await a.prev('DIM','BM-1');a.fill();a.set('obs','PRIMERINTENTO');a.toRelease();a.fmt('both');a.set('releaseMachineStatus',BIEN);
+    const g=a.w.ChiaplastNative.saveReport;let k=0;a.w.ChiaplastNative.saveReport=(...x)=>++k===2?'error':g(...x);await a.release(null);a.w.ChiaplastNative.saveReport=g;a.click('Editar preventivo');a.set('obs','SEGUNDOINTENTO');a.toRelease();await a.release(null);
+    const de=()=>hist(a)[0].files.map(f=>texto(d.descargas.find(x=>x.name===f.name).b));ok(d.descargas.length===3&&de().length===2&&de().every(x=>/SEGUNDOINTENTO/.test(x)),'si el primer intento dejó un archivo a medias, el historial apunta al que salió bien: '+hist(a)[0].files.map(f=>f.name).join(', '));
+    ok((await revs(a,hist(a)[0].captura))[0].archivos.every(f=>/SEGUNDO/.test(texto(d.descargas.find(x=>x.name===f.name).b)))&&a.$('rFile').textContent.includes(hist(a)[0].files[0].name),'la revisión y la pantalla dicen el mismo nombre');
+    await corregir(a,hist(a)[0].captura);a.toRelease();a.fmt('pdf');await a.release(null);igual(hist(a)[0].files.map(f=>f.name),['BM1-DIM-20270105-MTTO-2027-K7-00001 (1).xlsx','BM1-DIM-20270105-MTTO-2027-K7-00001 (1).pdf'],'al imprimir otra vez el PDF, abre el último');
+    delete a.w.ChiaplastNative.savedName;a.click('Volver al menú');await nuevoYa(a,'BM-2');ok(/^BM2-.*00002\.pdf$/.test(hist(a)[0].n),'con un Android que no dice el nombre, sigue como antes');a.close();
+  });
+
+  await caso('R. Datos dañados, máquinas fuera de la lista y dos ventanas',async()=>{
+    const v=(f,x={})=>({...VIEJO,id:f,folio:f,...x}),hecho12={'DIM:BM-3':{t:1797000000000},'DIM:BM-4':true,'DIM:BM-5':{d:'2027-02-09',t:1e20},'DIM:BD-2':{d:'2026-12-41'},'DIM:BD-3':false,'CAM:IMP-2':{d:'2026-12-02'},'IMP:IMP-2':{d:'2026-12-03'}};
+    const d=new Device();d.ls={mtto_schema_version:'2',mtto_tablet:'K7',mtto_hist:JSON.stringify([v('B1'),v('B2',{rows:[null,...VIEJO.rows]}),null,v('B3',{w:'45/13/2026',rows:[['x','y']]}),v('B4',{m:'Bomba rara',maquinaId:undefined,rows:'roto',files:'roto'})]),'mtto_pm_board_2026-11':'{roto','mtto_pm_board_2026-12':JSON.stringify({v:1,done:hecho12})};
+    let a=await abrir(d);const f=await deArchivo(a),por=o=>f.registros.filter(r=>r.origen===o);igual(por('tablero').map(r=>[r.id,r.fecha]),[['tablero:2026-12:DIM:BD-2','2026-12-01'],['tablero:2026-12:DIM:BM-3','2026-12-01'],['tablero:2026-12:DIM:BM-4','2026-12-01'],['tablero:2026-12:DIM:BM-5','2026-12-01'],['tablero:2026-12:IMP:IMP-2','2026-12-03']],'marcas viejas: un mes roto no tumba a los demás, sin fecha buena es el día 1 y dos casillas de una máquina son una');
+    igual(por('historial').map(r=>[r.folio,r.fecha,r.maquina]).sort(),[['B1','2026-12-18',null],['B2','2026-12-18',null],['B3','',null],['B4','2026-12-18','Bomba rara']],'un folio dañado no tumba a los demás; el de una máquina que no está en la lista lleva su nombre');
+    a.ev("root('notes')");ok(a.w.document.querySelectorAll('#notesRecent .rec-folio').length===4&&!a.errs.length,'el historial se pinta con lo que hay');igual(a.log.alerts.filter(x=>/No se pudieron leer 1 folio anterior y 1 mes/.test(x)).length,1,'avisa cuántos no se pudieron leer');
+    await nuevoYa(a,'BM-1');const crudo=a.json('mtto_hist');ok(crudo.length===6&&crudo[3]===null,'escribir en el historial no borra los dañados');a.close();a=await abrir(d);ok(!a.log.alerts.some(x=>/No se pud/.test(x)),'y solo avisa una vez');a.close();
+    /* dos ventanas con la misma base: cada una guarda su índice */
+    const e=new Device();e.ls={mtto_tablet:'K7'};const x=await abrir(e),y=await abrir(e),pasar=(p,q)=>{const l=JSON.parse(p.ev('JSON.stringify({...localStorage})'));Object.keys(l).forEach(k=>q.w.localStorage.setItem(k,l[k]))};
+    const id=await nuevoYa(x,'BM-1');pasar(x,y);await y.ev("Preventivos.marcarAMano('DIM:BM-2','2027-01-04')");igual(JSON.parse(y.ev("JSON.stringify([...pmEstado('2027-01').keys()].sort())")),['DIM:BM-1','DIM:BM-2'],'la segunda ventana no borra del índice lo que guardó la primera');
+    pasar(y,x);await corregir(x,id);x.set('obs','dos');x.toRelease();await x.release();pasar(x,y);await corregir(y,id);y.set('obs','tres');y.toRelease();await y.release();igual((await revs(y,id)).map(r=>[r.revision,r.estado.fields.obs]),[[1,''],[2,'dos'],[3,'tres']],'ni encima la revisión que hizo la otra');
+    const ls=JSON.parse(y.ev('JSON.stringify({...localStorage})')),i=JSON.parse(ls.mtto_preventivos);i.lista=i.lista.filter(r=>r.id!==id);ls.mtto_preventivos=JSON.stringify(i);x.close();y.close();e.ls=ls;const z=await abrir(e);ok(hecho(z,'DIM:BM-1').hecha&&hecho(z,'DIM:BM-1').hecha.revision===3,'si al índice le falta uno, aunque el sello coincida, al abrir se recupera');z.close();
+  });
+
+  await caso('S. Lo que dice cuando no está lo capturado',async()=>{
+    const {IDBFactory}=require('fake-indexeddb'),d=new Device();d.ls={mtto_schema_version:'2',mtto_hist:JSON.stringify([VIEJO])};let a=await abrir(d);const id=await nuevoYa(a,'BM-1');a.click('Volver al menú');a.close();d.idb=new IDBFactory();
+    a=await abrir(d);await corregir(a,id);ok(/No se encontró lo capturado de MTTO-.*Restaure un respaldo/.test(a.log.alerts.at(-1))&&!/versión anterior/.test(a.log.alerts.at(-1)),'al corregir: que se perdió lo capturado, no que era de una versión anterior');
+    await a.ev('enviarPreventivos()');ok(/No se encontró lo capturado de 1 preventivo\. Restaure un respaldo/.test(a.log.alerts.at(-1))&&/con lo demás/.test(a.log.alerts.at(-1))&&JSON.parse(d.descargas.at(-1).b).total===1,'al enviar también; el folio anterior se vuelve a leer del historial y sí va');a.close();
+    const e=new Device();e.ls={mtto_schema_version:'2'};e.idb={open(){const r={};setTimeout(()=>{r.error=new Error('no');r.onerror&&r.onerror({})},0);return r}};a=await abrir(e);a.ev('openPreventiveBoard()');a.ev("pmAbrir('DIM:BM-5')");a.click('Ya se hizo, sin formato',hoja(a));await a.sleep(40);ok(/No se pudo abrir lo guardado/.test(a.log.alerts.at(-1))&&!/lleno/.test(a.log.alerts.at(-1)),'si la base no abre, no dice que está lleno');
+    await nuevoYa(a,'BM-1');ok(a.scr()==='releaseFinal'&&/No se liberó\. No se pudo abrir/.test(a.log.alerts.at(-1))&&!/espacio/.test(a.log.alerts.at(-1)),'al liberar tampoco');await a.ev('enviarPreventivos()');ok(/No se hizo el archivo\. No se pudo abrir/.test(a.log.alerts.at(-1)),'ni al enviar');a.close();
+  });
+
+  await caso('T. Descartar, cancelar y elegir el mes',async()=>{
+    const d=new Device();d.ls={mtto_tablet:'K7'};let a=await abrir(d);const id=await nuevoYa(a,'BM-1');a.click('Volver al menú');await corregir(a,id);a.set('obs','z');a.ev('openPreventiveDrafts()');
+    ok(/Corrección de MTTO-2027-K7-00001/.test(a.$('savedPreventiveDrafts').textContent),'la tarjeta en curso dice qué folio corrige');a.click('Descartar corrección');await a.sleep(40);ok(a.log.confirms.at(-1)[0]==='¿Descartar la corrección de MTTO-2027-K7-00001? El folio se queda como está.'&&!a.ev('draftIndex().length')&&hecho(a,'DIM:BM-1').hecha.revision===1,'y al descartarla el folio se queda como estaba');
+    /* folio apartado que nunca sacó documento */
+    a.ev("root('menu')");await a.prev('DIM','BM-2');a.fill();a.toRelease();a.set('releaseMachineStatus',BIEN);const g=a.w.ChiaplastNative.saveReport;a.w.ChiaplastNative.saveReport=()=>'error';await a.release(null);a.w.ChiaplastNative.saveReport=g;a.ev('openPreventiveDrafts()');ok(!/Corrección/.test(a.$('savedPreventiveDrafts').textContent),'uno que no ha salido no es una corrección');a.click('Eliminar formato');await a.sleep(60);
+    await nuevoYa(a,'BM-3');a.click('Volver al menú');a.close();a=await abrir(d);a.ev("root('notes')");const l=[...a.w.document.querySelectorAll('#notesRecent .rec-folio')].map(x=>x.textContent);ok(l.length===3&&/00003/.test(l[0])&&/00002/.test(l[1])&&/Cancelado, sin documento/.test(l[1])&&!/Corregir/.test(l[1])&&/00001/.test(l[2]),'el folio saltado se ve en su lugar: '+l[1]);
+    a.ev("openHistoryReport('MTTO-2027-K7-00002')");ok(/se canceló/.test(a.log.toasts.at(-1)),'al tocarlo lo dice');igual([(await deArchivo(a)).registros.map(r=>r.folio),!!hecho(a,'DIM:BM-2').hecha,a.ev('folioLibre()')],[['MTTO-2027-K7-00001','MTTO-2027-K7-00003'],false,'MTTO-2027-K7-00004'],'no se envía, no cuenta y su número no se repite');
+    /* mes pasado */
+    const abrirMes=()=>{a.ev("PMBoard.month='2026-12';PMBoard.date='2026-12-01';go('preventiveBoard')");celda(a,'DIM:BM-4').click();a.set('pmHojaFecha','2026-12-28');a.click('Hacer el preventivo',hoja(a))};
+    abrirMes();ok(a.scr()==='preventiveBoard'&&/contará para enero de 2027/.test(hoja(a).textContent)&&a.$('pmHojaFecha').value==='2026-12-28','viendo diciembre, avisa que con la fecha de hoy cuenta para enero');a.click('Usar la de hoy',hoja(a));await esperar(a,()=>a.scr()==='form');ok(a.$('d').value==='2027-01-05','se puede seguir con la de hoy');
+    abrirMes();a.click('Usar esa fecha',hoja(a));await esperar(a,()=>a.scr()==='form');ok(a.$('d').value==='2026-12-28','o con la elegida');a.fill();a.toRelease();await a.release();ok(!!hecho(a,'DIM:BM-4','2026-12').hecha&&!hecho(a,'DIM:BM-4').hecha,'y entonces cuenta en diciembre');ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
+  });
+
+  await caso('U. Foto de la cámara y aspecto',async()=>{
+    const a=await abrir(new Device());await a.prev('DIM','BM-1');a.ev("window.__u=[];window.__r=resizeNoteImage;resizeNoteImage=b=>{__u.push(b.size);return __r(b)}");const p=a.w.fetch,cual=[];a.w.fetch=u=>{cual.push(/^data:/.test(u)?'copia':'archivo');return p(u)};
+    a.click('Tomar foto antes');await a.lastPhoto;igual([cual,a.ev('preventivePhotos.before.length')],[['archivo'],1],'usa el archivo de la cámara, que trae el giro');ok(a.ev('__u.length')===1&&!a.dev.evidencia.size,'lo achica el navegador, que sí lo endereza, y borra el original');
+    cual.length=0;a.w.fetch=u=>{cual.push(/^data:/.test(u)?'copia':'archivo');return /^data:/.test(u)?p(u):Promise.reject(new Error('no'))};a.click('Tomar foto después');await a.lastPhoto;igual([cual,a.ev('preventivePhotos.after.length')],[['archivo','copia'],1],'si no se puede leer, usa la copia chica');a.w.fetch=p;
+    a.fill();a.toRelease();await a.release(NO);const q=a.$('done');ok(q.classList.contains('is-aviso')&&q.querySelector('.tick').textContent==='!'&&/El pendiente quedó en Kanban/.test(a.$('rMsg').textContent),'«Cerrado como no liberada» va en ámbar, sin palomita, y dice dónde quedó el pendiente');
+    a.click('Volver al menú');a.ev('openPreventiveBoard()');celda(a,'DIM:BM-1').click();const b=[...hoja(a).querySelectorAll('.pm-acciones .btn')];igual(b.map(x=>[x.textContent,x.classList.contains('btn-p')]),[['Corregir el folio',true],['Hacer el preventivo',false],['Ya se hizo, sin formato',false]],'en una no liberada, corregir va primero y es la principal');ok(b[0].parentNode.classList.contains('pm-no-liberada')&&/#hoja \.pm-no-liberada \.btn-p\{flex-basis:100%\}/.test(estilo),'a todo lo ancho, y las otras a la mitad');a.w.history.back();await a.sleep(30);
+    await nuevoYa(a,'BM-2');ok(!q.classList.contains('is-aviso')&&q.querySelector('.tick').textContent==='✓','una liberada vuelve a la palomita');
+    a.ev("openWeeklyCalendar();wkAdd('2027-01-04',{code:'DIM',name:'BM-2'});wkAdd('2027-01-05',{code:'DIM',name:'BM-1'});wkAdd('2027-01-06',{code:'DIM',name:'BM-3'})");const w=x=>[...a.w.document.querySelectorAll('.wk-item')].find(e=>e.textContent.includes(x));
+    ok(w('BM-2').classList.contains('con-estado')&&/Hecha <span>mar 5<\/span>/.test(w('BM-2').innerHTML)&&w('BM-1').classList.contains('con-estado')&&!w('BM-3').classList.contains('con-estado'),'en la semana el día no se parte, y solo crece la tarjeta que tiene algo que decir');ok(/\.wk-item\.con-estado \.wk-item-name\{display:block;overflow:visible\}/.test(estilo),'y el texto no se recorta');
+    ok(/\.pm-zone\[data-z=IMP\] \.pm-grid\{grid-template-columns:minmax\(0,1fr\)\}/.test(estilo),'las tres de IMP caben en el tablero de la tablet');ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
   });
 
   console.log('\n'+n+' comprobaciones, '+mal+' fallas');process.exit(mal?1:0);
