@@ -22,7 +22,7 @@ for (const [tam, width, height, colorScheme] of [['tel', 412, 892, 'light'], ['t
   await ya('openPreventiveBoard()'); await foto('tablero');
   await ya('openWeeklyCalendar()'); await foto('semana');
   await ya("root('tools')"); await foto('ajustes');
-  if (await p.evaluate(() => !!globalThis.dibujarPlano)) { await ya('openPlano()'); await foto('plano'); }
+  if (await p.evaluate(() => !!globalThis.dibujarPlano)) { await ya('openPlano()'); await foto('plano'); await ya("[...document.querySelectorAll('.plano-areas button')].find(b=>/^CAM/.test(b.textContent)).click()"); await foto('plano-area'); }
   await c.close();
 }
 process.exit(0);

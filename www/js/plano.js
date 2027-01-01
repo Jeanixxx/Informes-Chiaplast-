@@ -13,7 +13,7 @@
    Se puede llamar otra vez sobre el mismo contenedor para refrescar. Los ids son los del catálogo (área:nombre).
    Los estilos están en plano.css. */
 (()=>{
-  /* El acomodo va en plano-datos.js, que no está en el repositorio. Sin él no hay plano y nadie ofrece el botón. */
+  /* El acomodo va en plano-datos.js. Sin él no hay plano y nadie ofrece el botón. */
   const PLANO=globalThis.PLANO_DATOS;
   if(!PLANO)return;
   const ZOOMS=[1,1.5,2,3],LETRA=13,TOQUE=44,MINIMO=1.2; // px; MINIMO: px por unidad para que las máquinas en fila se puedan tocar
