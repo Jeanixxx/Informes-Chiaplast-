@@ -107,6 +107,10 @@ jobs:
           timeout 300 "$ADB" wait-for-device || { cat "$RUNNER_TEMP/emulador.log"; exit 1; }
           for i in $(seq 1 120); do [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
           "$ADB" shell input keyevent 82
+          # La pantalla de inicio del emulador se traba y tapa todo, y al reiniciarse los servicios de Google Android cierra la app. Ninguno hace falta aquí.
+          "$ADB" shell settings put global hide_error_dialogs 1
+          "$ADB" shell pm disable-user --user 0 com.google.android.gms
+          "$ADB" shell pm disable-user --user 0 com.google.android.apps.nexuslauncher
           sleep 45
       - name: Probar
         env:
