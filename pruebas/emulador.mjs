@@ -25,7 +25,13 @@ async function abrir(p) {
   adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity');
   let porque = '';
   for (let i = 0; i < 60; i++) {
-    await espera(500); if (i === 25) adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity');
+    await espera(500); if (i === 16 || i === 36) {
+      /* Cuando la pantalla de inicio del emulador se traba («isn't responding»), Android no vuelve a levantar la app que se mató. */
+      info('no abrió a la primera: ' + (intenta('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0] || ''));
+      intenta('shell', 'am', 'force-stop', 'com.google.android.apps.nexuslauncher'); await espera(1500);
+      if (i === 36) adb('shell', 'am', 'force-stop', p);
+      adb('shell', 'am', 'start', '-n', p + '/' + T + '.MainActivity');
+    }
     const pid = intenta('shell', 'pidof', p); if (!/^\d+$/.test(pid)) continue;
     intenta('forward', 'tcp:9333', 'localabstract:webview_devtools_remote_' + pid);
     try {
@@ -143,6 +149,7 @@ try {
   const restaurarTodo = async t => { await cargar(p, t); const t0 = Date.now(); await p.ev('window.__antes=1;restaurar();1'); await esperaMenu(p); return Date.now() - t0; };
   const dur = await restaurarTodo(texto); info('restaurar tarda ' + dur + ' ms con ' + (texto.length / 1e6).toFixed(1) + ' MB'); ok(sinR(await p.ev(LEER)) === origen, 'restaurar encima de otros datos deja lo del archivo');
   await restaurarTodo(respDestino); ok(await p.ev(LEER) === destino, 'y se puede regresar a los de antes');
+  intenta('shell', 'am', 'force-stop', 'com.google.android.apps.nexuslauncher'); await espera(2000);
   for (let i = 1; i <= 16; i++) {
     await cargar(p, texto); p.ev('window.__antes=1;restaurar();1').catch(() => {}); await espera(Math.round(dur * i / 15));
     adb('shell', `run-as ${P} kill -9 ${p.pid}`); await espera(700); p = await abrir(P); await p.lista(); await espera(600);
