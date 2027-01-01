@@ -9,6 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  # Fotos de antes y después con datos inventados. Solo sirven para revisar el aspecto.
+  fotos:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.56.0 && npx playwright install --with-deps chromium
+      - run: node pruebas/fotos.mjs www despues
+      - run: git worktree add "$RUNNER_TEMP/antes" deacc88 && node pruebas/fotos.mjs "$RUNNER_TEMP/antes/www" antes
+
   respaldo:
     runs-on: ubuntu-latest
     steps:

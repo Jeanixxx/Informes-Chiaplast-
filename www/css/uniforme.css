@@ -1,0 +1,28 @@
+/* Uniforme Chiaplast: los mismos colores, letra y tamaños en Statistics y en Informes. Es el mismo archivo en las dos.
+   Cada color tiene un solo significado: azul = acción, verde = hecho, ámbar = por atender, rojo = falla. El verde oscuro es el menú.
+   Letras: Saira (títulos y números) y Public Sans (texto), con licencia SIL Open Font License 1.1. */
+@font-face{font-family:"Saira";font-weight:600;font-display:swap;src:url(fuentes/saira-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Saira";font-weight:700 900;font-display:swap;src:url(fuentes/saira-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Public Sans";font-weight:400 500;font-display:swap;src:url(fuentes/public-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Public Sans";font-weight:600;font-display:swap;src:url(fuentes/public-sans-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Public Sans";font-weight:700 900;font-display:swap;src:url(fuentes/public-sans-latin-700-normal.woff2) format("woff2")}
+:root{
+  --u-fondo:#f1f3f1;--u-papel:#fff;--u-papel2:#f6f8f7;--u-tinta:#15212a;--u-gris:#50606b;--u-linea:#cad2d0;--u-linea2:#87949b;
+  --u-azul:#005a93;--u-azul-letra:#005a93;--u-azul-suave:#e6f0f7;--u-sobre-azul:#fff;
+  --u-bien:#2b6a10;--u-bien-suave:#e6f1dc;--u-aten:#7d4b00;--u-aten-vivo:#c98a12;--u-aten-suave:#fdf1d8;--u-falla:#ad1220;--u-falla-suave:#fae6e8;
+  --u-menu:#0e3b1c;--u-menu2:#1a4d2a;--u-menu-letra:#d8e6d2;--u-lima:#8fd12a;
+  --u-letra:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--u-titulo:"Saira","Public Sans",system-ui,sans-serif;
+  --u-r:6px;--u-r-chico:4px
+}
+html.dark,[data-theme=dark]{
+  --u-fondo:#0d1413;--u-papel:#16201e;--u-papel2:#1d2927;--u-tinta:#eaf0ee;--u-gris:#aab8b4;--u-linea:#33433f;--u-linea2:#647873;
+  --u-azul:#1f6fa8;--u-azul-letra:#8cc8f2;--u-azul-suave:#15303f;
+  --u-bien:#9bd35a;--u-bien-suave:#1d3314;--u-aten:#f4c069;--u-aten-vivo:#d99a1c;--u-aten-suave:#3a2c0e;--u-falla:#ff9a9f;--u-falla-suave:#401a1f;
+  --u-menu:#0a2412;--u-menu2:#14381f
+}
+@media(prefers-color-scheme:dark){html.tema-sistema:not([data-theme]){
+  --u-fondo:#0d1413;--u-papel:#16201e;--u-papel2:#1d2927;--u-tinta:#eaf0ee;--u-gris:#aab8b4;--u-linea:#33433f;--u-linea2:#647873;
+  --u-azul:#1f6fa8;--u-azul-letra:#8cc8f2;--u-azul-suave:#15303f;
+  --u-bien:#9bd35a;--u-bien-suave:#1d3314;--u-aten:#f4c069;--u-aten-vivo:#d99a1c;--u-aten-suave:#3a2c0e;--u-falla:#ff9a9f;--u-falla-suave:#401a1f;
+  --u-menu:#0a2412;--u-menu2:#14381f
+}}
