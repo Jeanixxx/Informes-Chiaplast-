@@ -36,6 +36,7 @@ jobs:
       - run: node pruebas/respaldo.test.cjs
       - run: node pruebas/etapa2.test.cjs
       - run: node pruebas/etapa3.test.cjs
+      - run: node pruebas/etapa4-doc.test.cjs
 
   apk:
     runs-on: ubuntu-latest
