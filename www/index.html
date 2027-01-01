@@ -142,6 +142,7 @@
     <h1>Reportes diarios</h1>
   </header>
   <div class="body">
+    <div id="dailyDrafts" class="card" style="margin-bottom:14px" hidden></div>
     <div class="areas">
       <button class="area" onclick="chooseDailyArea('Extrusión 1','E1AREA')"><b>E1</b><span>Extrusión 1</span></button>
       <button class="area" onclick="chooseDailyArea('Extrusión 2','E2AREA')"><b>E2</b><span>Extrusión 2</span></button>
@@ -354,7 +355,7 @@
     <div class="card confirm-card"><div id="releaseSummary" class="confirm-summary"></div></div>
     <div class="card form-card release-card">
       <div class="f"><label for="releaseMachineStatus">Estado de la máquina en línea</label>
-        <select id="releaseMachineStatus" onchange="updateReleaseField()"><option value="">Seleccionar resultado de verificación</option><option value="Funcionando correctamente en línea">Funcionando correctamente en línea</option><option value="Funciona con observaciones">Funciona con observaciones</option><option value="No funciona / requiere ajuste">No funciona / requiere ajuste</option><option value="No fue posible comprobar">No fue posible comprobar</option></select>
+        <select id="releaseMachineStatus" onchange="cambiarResultado()"><option value="">Seleccionar resultado de verificación</option><option value="Funcionando correctamente en línea">Funcionando correctamente en línea</option><option value="Funciona con observaciones">Funciona con observaciones</option><option value="No funciona / requiere ajuste">No funciona / requiere ajuste</option><option value="No fue posible comprobar">No fue posible comprobar</option></select>
       </div>
       <div class="f"><label for="releaseComments">Comentarios de liberación final</label><textarea id="releaseComments" rows="4" placeholder="Describa cómo se encontró la máquina trabajando en producción, pruebas realizadas y observaciones..." oninput="updateReleaseField()"></textarea></div>
       <div class="f"><label for="ccmApproval">Visto bueno de CCM (opcional)</label><select id="ccmApproval" onchange="updateReleaseField()"><option value="">Pendiente de visto bueno</option><option value="Aprobado">Aprobado</option><option value="No aprobado">No aprobado</option></select></div>
@@ -545,7 +546,7 @@
     <div class="h2" style="margin-top:18px">Notas guardadas</div><div id="notesList"></div>
     <section class="notes-history">
       <div class="section-heading"><h2>Historial de Folios y Exportaciones</h2><span id="notesHistoryCount"></span></div>
-      <div class="f history-search"><label for="notesHistorySearch">Buscar folio, máquina, área o fecha</label><input id="notesHistorySearch" type="search" placeholder="Ej. MTTO-2026-00001, DIM, BM-1" oninput="renderRecent('notesRecent','notesHistorySearch')"></div>
+      <div class="f history-search"><label for="notesHistorySearch">Buscar folio, máquina, área o fecha</label><input id="notesHistorySearch" type="search" placeholder="Ej. MTTO-2026-K7M-00001, DIM, BM-1" oninput="renderRecent('notesRecent','notesHistorySearch')"></div>
       <div id="notesRecent"></div>
     </section>
   </div>
@@ -564,6 +565,7 @@
       <input id="respaldoArchivo" type="file" accept=".json,application/json" multiple style="display:none" onchange="elegirRespaldo(this)">
       <div id="respaldoDetalle" aria-live="polite"></div>
     </div>
+    <div class="card"><h2 style="margin-top:0">Folios</h2><div class="f"><label for="claveTablet">Clave de esta tablet</label><input id="claveTablet" maxlength="8" autocomplete="off" autocapitalize="characters" onchange="cambiarClaveTablet(this)"></div><p class="muted" id="claveTabletEjemplo"></p></div>
     <p class="muted" id="appVersion"></p>
     <p class="muted" id="otraApp"></p>
   </div>

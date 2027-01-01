@@ -26,7 +26,7 @@ Las tablets que ya tienen una versión anterior tienen otra firma: antes de camb
 ## Respaldo
 En Herramientas, **Respaldar** guarda en Descargas/Chiaplast un solo archivo con historial, formatos en curso con firmas, fotos, notas, avisos y calendario. **Restaurar** revisa el archivo completo, enseña los conteos, guarda antes una copia de lo que hay y cambia todo o nada. El archivo no va cifrado: contiene nombres y firmas.
 
-Pruebas: `npm install --no-save jsdom@31.3.0 fake-indexeddb@6.2.9` y `node pruebas/respaldo.test.cjs`.
+Pruebas: `npm install --no-save jsdom@31.3.0 fake-indexeddb@6.2.9` , `node pruebas/respaldo.test.cjs` y `node pruebas/etapa2.test.cjs`.
 
 ## Capacidades
 - Formularios, borradores, recordatorios, Kanban y calendario local de mantenimiento preventivo en WebView. El calendario permite programar una máquina para un día o un periodo de siete días, abrir la orden y marcarla como hecha o aún no hecha.

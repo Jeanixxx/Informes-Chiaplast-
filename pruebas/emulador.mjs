@@ -77,6 +77,7 @@ function foto(p, nombre, mb) {
   execFileSync('adb', ['shell', `run-as ${p} sh -c 'mkdir -p files/evidence; cat > files/evidence/${nombre}'`], { input: b, maxBuffer: 1 << 28 }); return b;
 }
 const suma = (p, nombre) => intenta('shell', `run-as ${p} sha256sum files/evidence/${nombre}`).split(' ')[0];
+const descargasDe = re => intenta('shell', 'ls', '/sdcard/Download/Chiaplast/').split(/\s+/).filter(x => re.test(x));
 const descargas = () => intenta('shell', 'ls', '/sdcard/Download/Chiaplast/').split(/\s+/).filter(x => /json$/.test(x));
 const alarmas = p => (intenta('shell', 'dumpsys', 'alarm').match(new RegExp(`RTC_WAKEUP[^\\n]*${p.replace(/\./g, '\\.')}[}\\s]`, 'g')) || []).length;
 const cargar = async (a, texto, nombre = 'r.json') => { await a.ev('window.__p=[];1'); for (let i = 0; i < texto.length; i += 1 << 20) await a.ev(`__p.push(${JSON.stringify(texto.slice(i, i + (1 << 20)))}),1`); return a.ev(`(async()=>{root('tools');await elegirRespaldo({files:[new File(__p,${JSON.stringify(nombre)})],value:''});return $('respaldoDetalle').textContent})()`); };
@@ -165,7 +166,12 @@ try {
   /* 10. Actualizar encima con la misma firma */
   const previo = await p.ev(LEER); await espera(6000); p.cerrar(); adb('install', '-r', siguiente); p = await abrir(P); await p.lista(); await p.ev("root('tools')");
   ok(/1\.1\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
-  ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor'); p.cerrar();
+  ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor');
+
+  /* 10b. Etapa 2: el historial abre también los Excel, cada folio el suyo */
+  const abre = await p.ev("(()=>{const r=['A','B'].map(x=>{const n='PRUEBA-'+x+'-MTTO-2026-K7M-0000'+(x==='A'?1:2)+'.xlsx';return [Bridge.saveReport(n,XLSX_MIME,btoa(x)),n]});return JSON.stringify([...r.map(x=>x[0]),Bridge.openSavedReport('PRUEBA-NO-EXISTE.xlsx',XLSX_MIME),Bridge.openSavedReport(r[0][1],XLSX_MIME)])})()");
+  ok(abre === '["ok","ok","not_found","ok"]', 'guardar y abrir un Excel por su folio: ' + abre);
+  ok(descargasDe(/^PRUEBA-[AB]-MTTO/).length === 2, 'quedan dos archivos distintos, sin «(1)»'); p.cerrar();
   }
 
   if (CABLE) {

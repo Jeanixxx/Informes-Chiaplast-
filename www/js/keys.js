@@ -6,7 +6,10 @@ const KEYS={
   kanban:'mtto_kanban',reminders:'mtto_reminders',preventiveCalendar:'mtto_preventive_calendar',
   weeklyCalendar:'mtto_weekly_calendar_v1',backupV1:'mtto_backup_v1',sidebarCollapsed:'mtto_sidebar_collapsed',
   folioCounter:'mtto_folio_counter_v1',folioYear:'mtto_folio_year_v1',specialWorks:'chiaplast_special_works_v1',
-  pmBoardPrefix:'mtto_pm_board_',schemaVersion:'mtto_schema_version',
+  pmBoardPrefix:'mtto_pm_board_',dailyDraftPrefix:'mtto_draft_daily_',
+  /* Propias de cada tablet: no viajan en el respaldo (ver DEL_EQUIPO en respaldo-nucleo.js). */
+  tabletKey:'mtto_tablet',notesWarned:'mtto_notas_avisadas',
+ schemaVersion:'mtto_schema_version',
   idb:{partsPhotos:'chiaplast-parts-photos-v1',notes:'chiaplast-notes-v1'},
   /* Claves por área/máquina */
   draft:(daily,code,name)=>(daily?'mtto_draft_daily':'mtto_draft')+'_'+String(code||'AREA')+'_'+String(name||'GENERAL').replace(/[^a-z0-9_-]/gi,'_'),

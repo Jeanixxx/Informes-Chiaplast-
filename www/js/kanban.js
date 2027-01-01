@@ -1,7 +1,17 @@
 /* ===== Tablero Kanban local ===== */
 const kanbanKey=()=>KEYS.kanban;
 function loadKanban(){try{const a=JSON.parse(store.get(kanbanKey(),'[]'));return Array.isArray(a)?a:[]}catch(e){return[]}}
-function saveKanban(a){store.set(kanbanKey(),JSON.stringify(a))}
+function saveKanban(a){return store.set(kanbanKey(),JSON.stringify(a))}
+/* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez. */
+function crearSeguimiento(fallas,folio){
+  const tasks=loadKanban(),machine=Runtime.machine||Runtime.area||'',origen=[Runtime.code,machine,$('d').value].join('|');
+  const details=['Folio '+folio,'En falla: '+fallas.join(', '),$('obs').value.trim()].filter(Boolean).join('\n');
+  const ya=tasks.find(t=>t.origen===origen&&(t.status||'todo')!=='done');
+  if(ya)ya.details=details;
+  else tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title:'Seguimiento · '+machine,area:[Runtime.area,machine&&machine!==Runtime.area?machine:''].filter(Boolean).join(' · '),due:'',details,status:'todo',created:Date.now(),origen});
+  if(saveKanban(tasks))toast(ya?'La tarea de seguimiento quedó al día.':'Tarea creada en el tablero Kanban.');
+  else alert('No se guardó la tarea de seguimiento de '+machine+'. El dispositivo está lleno.\n\nAnótela antes de salir:\n'+details);
+}
 function addKanbanTask(){
   const title=$('kanbanTitle').value.trim();if(!title){toast('Escribe el nombre de la tarea.');$('kanbanTitle').focus();return}
   const tasks=loadKanban();tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title,area:$('kanbanArea').value.trim(),due:$('kanbanDue').value,details:$('kanbanDetails').value.trim(),status:'todo',created:Date.now()});

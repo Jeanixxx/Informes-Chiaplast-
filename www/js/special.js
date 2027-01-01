@@ -80,7 +80,7 @@ async function specialExport(status,j){
  j=j||specialAll().find(x=>x.id===$('specialId').value)||specialReadForm();
  const rows=specialReportRows(j,status);
  const clean=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'').toUpperCase();
- const base=clean(j.machine||'MAQUINA')+'-'+clean(j.areaName||j.area||'AREA')+'-'+new Date(j.created||Date.now()).toISOString().slice(0,10).replaceAll('-','')+'-'+(status==='done'?'TERMINO':'PENDIENTE');
+ const base=clean(j.machine||'MAQUINA')+'-'+clean(j.areaName||j.area||'AREA')+'-'+fechaLocal(j.created||undefined).replaceAll('-','')+'-'+(status==='done'?'TERMINO':'PENDIENTE');
  try{const results=await generateExports(rows,base,'both',null);toast('Formato '+(status==='done'?'de término':'de pendiente')+' generado en PDF y Excel.');return results}catch(e){toast(e?.message||'No se pudo exportar el formato.');return []}
 }
 async function specialComplete(){

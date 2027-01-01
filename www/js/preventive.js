@@ -3,8 +3,8 @@ async function savePreventivePhotos(){const db=await openPartsPhotosDB(),key=pre
 function renderPreventivePhotos(){['before','after'].forEach(stage=>{const box=$(stage==='before'?'pmBeforePreview':'pmAfterPreview');if(!box)return;box.innerHTML=preventivePhotos[stage].map((src,i)=>'<figure><img src="'+esc(src)+'" alt="Foto '+(stage==='before'?'antes':'después')+' '+(i+1)+'"><button type="button" aria-label="Quitar fotografía" onclick="removePreventivePhoto(\''+stage+'\','+i+')">×</button></figure>').join('')})}
 function capturePreventivePhoto(stage){if(preventivePhotos[stage].length>=5){toast('Máximo 5 fotos por etapa.');return}partsPhotoTarget=stage==='before'?'pmBefore':'pmAfter';if(Bridge.has('takePhoto')){Bridge.takePhoto('preventive-'+stage);return}$('pm'+(stage==='before'?'Before':'After')+'Input').click()}
 function pickPreventivePhoto(stage){if(preventivePhotos[stage].length>=5){toast('Máximo 5 fotos por etapa.');return}partsPhotoTarget=stage==='before'?'pmBefore':'pmAfter';if(Bridge.has('pickPhoto')){Bridge.pickPhoto('preventive-'+stage);return}$('pm'+(stage==='before'?'Before':'After')+'Input').click()}
-async function previewPreventivePhotos(input,stage){const files=Array.from(input.files||[]);input.value='';for(const file of files){if(preventivePhotos[stage].length>=5){toast('Máximo 5 fotos por etapa.');break}if(file.type.startsWith('image/')){try{preventivePhotos[stage].push(await resizeNoteImage(file))}catch(e){toast('No se pudo preparar una foto.')}}}renderPreventivePhotos();try{await savePreventivePhotos()}catch(e){toast('No se pudo guardar la evidencia.')}}
-async function removePreventivePhoto(stage,index){const src=preventivePhotos[stage][index];preventivePhotos[stage].splice(index,1);if(typeof src==='string'&&src.includes('/evidence/')&&Bridge.has('deleteEvidence'))Bridge.deleteEvidence(src);renderPreventivePhotos();try{await savePreventivePhotos()}catch(e){toast('No se pudo actualizar la evidencia.')}}
+async function previewPreventivePhotos(input,stage){const files=Array.from(input.files||[]);input.value='';for(const file of files){if(preventivePhotos[stage].length>=5){toast('Máximo 5 fotos por etapa.');break}if(file.type.startsWith('image/')){try{preventivePhotos[stage].push(await resizeNoteImage(file))}catch(e){toast('No se pudo preparar una foto.')}}}renderPreventivePhotos();cambioFoto();try{await savePreventivePhotos()}catch(e){toast('No se pudo guardar la evidencia.')}}
+async function removePreventivePhoto(stage,index){const src=preventivePhotos[stage][index];preventivePhotos[stage].splice(index,1);if(typeof src==='string'&&src.includes('/evidence/')&&Bridge.has('deleteEvidence'))Bridge.deleteEvidence(src);renderPreventivePhotos();cambioFoto();try{await savePreventivePhotos()}catch(e){toast('No se pudo actualizar la evidencia.')}}
 
 /* Recepción ÚNICA de cámara/selector nativo Android (MainActivity.returnEvidence).
    Recibe {uri, dataUrl, name, createdAt} y la reparte según partsPhotoTarget:
@@ -42,10 +42,10 @@ window.onEvidenceCaptured=async function(raw){
     if(!response.ok)throw new Error('No se pudo leer la fotografía seleccionada.');
     const photo=await resizeNoteImage(await response.blob());
     if(isPm){
-      preventivePhotos[stage].push(photo);renderPreventivePhotos();await savePreventivePhotos();
+      preventivePhotos[stage].push(photo);renderPreventivePhotos();cambioFoto();await savePreventivePhotos();
       discard();toast('Fotografía agregada al preventivo.');
     }else{
-      partsPhotosDraft.push(photo);renderPartsPhotos();await savePartsPhotos();
+      partsPhotosDraft.push(photo);renderPartsPhotos();cambioFoto();await savePartsPhotos();
       discard();toast('Fotografía de refacción agregada.');
     }
   }catch(e){toast(e&&e.message?e.message:'No se pudo agregar la fotografía.')}
@@ -122,7 +122,7 @@ async function previewPartsPhotos(input){
   const room=Math.max(0,5-partsPhotosDraft.length),selected=files.slice(0,room);
   try{
     for(const file of selected){if(file.type.startsWith('image/'))partsPhotosDraft.push(await resizeNoteImage(file))}
-    renderPartsPhotos();await savePartsPhotos();
+    renderPartsPhotos();if(selected.length)cambioFoto();await savePartsPhotos();
     if(selected.length)toast(selected.length+' fotografía(s) agregadas.');
   }catch(e){toast(e.message||'No se pudieron preparar las fotografías.')}
   input.value='';
@@ -136,7 +136,7 @@ function renderPartsPhotos(){
 async function removePartsPhoto(index){
   const src=partsPhotosDraft[index];partsPhotosDraft.splice(index,1);
   if(typeof src==='string'&&src.includes('/evidence/')&&Bridge.has('deleteEvidence'))Bridge.deleteEvidence(src);
-  renderPartsPhotos();
+  renderPartsPhotos();cambioFoto();
   try{await savePartsPhotos()}catch(e){toast('No se pudo actualizar el almacenamiento de fotografías.')}
 }
 function readParts(){
@@ -163,7 +163,7 @@ function loadParts(){
   let parts=[];try{parts=JSON.parse(store.get(partsStorageKey(),'[]'))}catch(e){}
   renderParts(parts);
 }
-function saveParts(){store.set(partsStorageKey(),JSON.stringify(readParts()));}
+function saveParts(){store.set(partsStorageKey(),JSON.stringify(readParts()));if(Runtime.firmado&&hayFirmas()&&Runtime.firmado!==huellaFirmada()){borrarFirmas();saveDraft()}}
 /* ===== Calendario local de órdenes preventivas ===== */
 const preventiveCalendarKey=()=>KEYS.preventiveCalendar;
 let currentPreventiveOrderId='';

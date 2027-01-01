@@ -1,7 +1,39 @@
 const DailyBatch={active:false,area:'',code:'',machine:'',reports:[],editIndex:-1};
 const dailyBatchKey=()=>KEYS.dailyBatch;
 function loadDailyBatch(){try{const v=JSON.parse(store.get(dailyBatchKey(),'[]'));return Array.isArray(v)?v:[]}catch(e){return[]}}
-function saveDailyBatch(){store.set(dailyBatchKey(),JSON.stringify(DailyBatch.reports))}
+function saveDailyBatch(){return store.set(dailyBatchKey(),JSON.stringify(DailyBatch.reports))}
+/* ===== Máquina del recorrido que se quedó a medias =====
+   Se guarda en su propia clave mientras se captura y se borra al agregarla al recorrido. `abierto` la distingue
+   de los borradores que dejaban las versiones anteriores, que ya estaban en el reporte. */
+function dailyOpenDrafts(){
+  const l=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf(KEYS.dailyDraftPrefix)===0){try{const s=JSON.parse(store.get(k,'null'));if(s&&s.abierto)l.push({key:k,s})}catch(e){}}}}catch(e){}
+  return l.sort((a,b)=>(b.s.updated||0)-(a.s.updated||0));
+}
+const dailyHasContent=s=>!!(s.fields&&String(s.fields.obs||'').trim())||Object.values(s.ext||{}).some(Boolean);
+function renderDailyDrafts(){
+  const box=$('dailyDrafts'),l=dailyOpenDrafts();box.hidden=!l.length;if(!l.length){box.innerHTML='';return}
+  box.innerHTML='<h3>Sin terminar</h3>'+l.map(({key,s})=>'<div class="rec"><div><b>'+esc(s.machine||s.area)+'</b><span>'+esc(s.area)+' · '+esc(fmtD(s.fields&&s.fields.d))+' '+esc(s.fields&&s.fields.t||'')+'</span></div><div style="display:flex;gap:8px"><button class="link" type="button" onclick="resumeDailyDraft(&quot;'+esc(key)+'&quot;)">Continuar</button><button class="link" type="button" onclick="discardDailyDraft(&quot;'+esc(key)+'&quot;)">Descartar</button></div></div>').join('');
+}
+function resumeDailyDraft(key){
+  const x=dailyOpenDrafts().find(d=>d.key===key);if(!x){renderDailyDrafts();return}
+  DailyBatch.area=x.s.area;DailyBatch.code=x.s.code;Runtime.retomar=true;selectDailyMachine(x.s.machine,x.s.code);
+}
+function discardDailyDraft(key){
+  const x=dailyOpenDrafts().find(d=>d.key===key);
+  if(x&&!confirm('¿Descartar lo capturado de '+(x.s.machine||x.s.area)+'? No se puede deshacer.'))return;
+  store.del(key);renderDailyDrafts();
+}
+/* Se llama al abrir la captura de una máquina. Devuelve true si cargó lo que estaba a medias. */
+function loadDailyOpenDraft(){
+  const directo=Runtime.retomar;Runtime.retomar=false;
+  const x=dailyOpenDrafts().find(d=>d.key===draftStorageKey());
+  if(!x||(DailyBatch.editIndex>=0&&!x.s.editando))return false;
+  const f=x.s.fields||{};
+  if(!directo&&f.d!==fechaLocal()&&!confirm('Hay un chequeo de '+(x.s.machine||x.s.area)+' sin terminar del '+fmtD(f.d)+'. ¿Continuarlo?\n\nSi cancela, empieza uno nuevo y ese se descarta.')){store.del(x.key);return false}
+  if(x.s.editando&&DailyBatch.editIndex<0)DailyBatch.reports.forEach((r,i)=>{if(r.code===Runtime.code&&r.machine===Runtime.machine)DailyBatch.editIndex=i});
+  setFormState(x.s);if(!$('d').value)setNow();
+  toast('Sigue donde se quedó: '+(x.s.machine||x.s.area)+'.');return true;
+}
 function startWorkflow(kind){
   resetRuntime(kind==='daily'?'daily':'preventive');Runtime.workflow=kind;
   if(kind==='daily')beginDailyBatch();else go('preventiveArea');
@@ -51,9 +83,9 @@ function renderDailyBatch(){
 function editDailyReport(i){
   const report=DailyBatch.reports[i];if(!report)return;
   resetRuntime('daily',{area:report.area,code:report.code,machine:report.machine,batchMode:true});
-  DailyBatch.editIndex=i;DailyBatch.area=report.area;DailyBatch.code=report.code==='E1'||report.code==='E2'?'EXT':report.code;DailyBatch.machine=report.machine;
-  startCheck('daily');
-  setFormState(normalizeDraft(report.draft));
+  DailyBatch.area=report.area;DailyBatch.code=report.code==='E1'||report.code==='E2'?'EXT':report.code;DailyBatch.machine=report.machine;
+  DailyBatch.editIndex=i;startCheck('daily');
+  if(!Runtime.retomado)setFormState(normalizeDraft(report.draft));
   toast('Edita el informe y vuelve a agregarlo al lote.');
 }
 function removeDailyReport(i){
@@ -73,10 +105,11 @@ async function finishDailyBatch(skipConfirm=false){
   if(!DailyBatch.reports.length){toast('Agrega al menos una máquina.');return}
   const b=$('finishBatchBtn');b.disabled=true;b.textContent='Generando…';
   try{
-    const baseName='LOTE-EXT1Y2-'+new Date().toISOString().slice(0,10).replaceAll('-','');
-    const results=await generateExports(batchExcelRows(),baseName,selectedExport('batchExportChoice'));
+    const folio=currentFolio(),areas=[...new Set(DailyBatch.reports.map(r=>cleanName(MACHINE_DB[r.code]?MACHINE_DB[r.code].label:r.area)))].join('-');
+    const baseName=['LOTE',areas,fechaLocal().replaceAll('-',''),folio].join('-');
+    const results=await generateExports(batchExcelRows(folio),baseName,selectedExport('batchExportChoice'));
     showDone(results,'Reporte diario generado');
-    addRecent({n:results.map(r=>r.name).join(', '),a:'Diario ('+DailyBatch.reports.length+' máquinas)',w:new Date().toLocaleDateString('es-MX'),k:'daily'});
+    addRecent({id:folio,folio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:'Diario ('+DailyBatch.reports.length+' máquinas)',w:new Date().toLocaleDateString('es-MX'),k:'daily'});
     DailyBatch.reports=[];DailyBatch.active=false;saveDailyBatch();store.del(dailyBatchKey());Runtime.batchMode=false;
     history.replaceState({s:'done'},'');show('done');
   }catch(e){toast(e.message||'No se pudo generar el reporte.')}

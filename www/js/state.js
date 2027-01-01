@@ -22,7 +22,7 @@ function getFormState(){
     updated:Date.now(),fields:{},choices:{},ext:extState(),signatures:{},photos:{},release:Runtime.release||{status:'in_progress',machineStatus:'',comments:''}};
   FORM_FIELDS.text.forEach(id=>{const el=$(id);if(el&&!(daily&&FORM_FIELDS.pmOnly.includes(id)))s.fields[id]=el.value});
   FORM_FIELDS.choice.forEach(id=>{s.choices[id]=$(id).dataset.v||''});
-  if(!daily)s.signatures={ccm:Signatures.ccm.hex,responsable:Signatures.responsable.hex,production:Signatures.production.hex};
+  if(!daily){s.signatures={ccm:Signatures.ccm.hex,responsable:Signatures.responsable.hex,production:Signatures.production.hex};s.firmado=Runtime.firmado||''}
   return s;
 }
 
@@ -35,6 +35,7 @@ function setFormState(s){
     x.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===v))});
   extLoad(s.ext||{});
   restoreSignature('ccm',sg.ccm||'');restoreSignature('responsable',sg.responsable||'');restoreSignature('production',sg.production||'');
+  Runtime.firmado=s.firmado||'';
   Signatures.ccm.name=($('ccmName').value||'').trim();Signatures.responsable.name=($('respSigName').value||'').trim();Signatures.production.name=($('productionName').value||'').trim();
 }
 

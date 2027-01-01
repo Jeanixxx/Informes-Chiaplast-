@@ -58,7 +58,7 @@ async function boot(dev,o={}){
       takePhoto:()=>{const n=++dev.n,nombre='evidence_'+(1700000000000+n)+'.jpg',b=foto(n);dev.evidencia.set(nombre,b);app.lastPhoto=w.onEvidenceCaptured(JSON.stringify({uri:NATIVO+nombre,dataUrl:'data:image/jpeg;base64,'+b.toString('base64'),name:'f',createdAt:1}));return'ok'}
     };
     if(!o.viejo)Object.assign(p,{
-      appInfo:()=>JSON.stringify({version:o.version||'1.1.0',codigo:10100,...(o.otra?{otra:o.otra}:{})}),
+      appInfo:()=>JSON.stringify({version:o.version||'1.2.0',codigo:10200,...(o.otra?{otra:o.otra}:{})}),
       backupBegin:n=>{if(dev.sinDescargas)return'error';sale={n,t:[]};return'ok'},
       backupAppend:t=>{if(!sale)return'error';if(/[^\x00-\x7f]/.test(t))throw new Error('no ASCII');sale.t.push(t);if(sale.t.join('').length+dev.usado>dev.espacio){sale=null;return'error'}return'ok'},
       backupFinish:()=>{if(!sale)return'error';const b=Buffer.from(sale.t.join(''),'utf8');const s=sale;sale=null;return guardar(s.n,b)?'ok:'+b.length:'error'},backupCancel:()=>{sale=null;return'ok'},

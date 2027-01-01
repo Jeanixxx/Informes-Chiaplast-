@@ -353,7 +353,7 @@ class MainActivity : AppCompatActivity() {
                     setDataAndType(uri, mime.ifBlank { "application/pdf" })
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                runOnUiThread { startActivity(Intent.createChooser(view, "Abrir reporte PDF")) }
+                runOnUiThread { startActivity(Intent.createChooser(view, "Abrir reporte")) }
                 "ok"
             } catch (_: Exception) { "error" }
         }

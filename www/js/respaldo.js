@@ -293,6 +293,7 @@ async function revisarRespaldoAlAbrir(){
   let previo=null;try{previo=JSON.parse(store.get(RESPALDO_CLAVES.conteo,'null'))}catch(e){}
   const anotar=x=>store.set(RESPALDO_CLAVES.conteo,JSON.stringify({version:appVersion(),conteo:x}));
   if(recuperarRestauracion.aviso){
+    if(recuperarRestauracion.aviso==='aplicado')store.del(KEYS.notesWarned);
     if(recuperarRestauracion.aviso==='aplicado')alert('Respaldo restaurado.\n\n'+Object.keys(N.NOMBRES).filter(k=>c[k]).map(k=>N.NOMBRES[k]+': '+c[k]).join('\n'));
     else alert('La restauración no se completó. Todo quedó como estaba antes.');
     syncNativeReminders();

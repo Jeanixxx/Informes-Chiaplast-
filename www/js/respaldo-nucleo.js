@@ -15,7 +15,7 @@ const RespaldoNucleo=(()=>{
   const FORMATO='chiaplast-informes-respaldo',V=1;
   const BASES={fotos:{nombre:'chiaplast-parts-photos-v1',almacen:'photos',id:'key'},notas:{nombre:'chiaplast-notes-v1',almacen:'notes',id:'id'}};
   /* Propias de cada equipo: no se respaldan ni se cambian al restaurar. */
-  const DEL_EQUIPO=['mtto_session','mtto_user','mtto_sidebar_collapsed','mtto_ultimo_respaldo','mtto_respaldo_desde','mtto_respaldo_aviso','mtto_conteo_version','mtto_restauracion_marca'];
+  const DEL_EQUIPO=['mtto_session','mtto_user','mtto_sidebar_collapsed','mtto_ultimo_respaldo','mtto_respaldo_desde','mtto_respaldo_aviso','mtto_conteo_version','mtto_restauracion_marca','mtto_tablet','mtto_notas_avisadas'];
   /* Solo lo que es de la app. */
   const esClave=k=>typeof k==='string'&&/^(mtto_|chiaplast[_-])/.test(k)&&!DEL_EQUIPO.includes(k);
   const URL_EVIDENCIA='https://appassets.androidplatform.net/evidence/';

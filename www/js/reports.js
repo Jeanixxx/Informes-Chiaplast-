@@ -17,7 +17,10 @@ function zip(files){
   return new Blob([...parts,...cd,z],{type:XLSX_MIME});
 }
 let currentReportFolio='';
-const fileName=()=>{const clean=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'').toUpperCase();const machine=clean(Runtime.machine||Runtime.area||'MAQUINA'),area=clean(Runtime.area||Runtime.code||'AREA'),date=String($('d').value||new Date().toISOString().slice(0,10)).replaceAll('-','');return machine+'-'+area+'-'+date;};
+const cleanName=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'').toUpperCase();
+/* El folio va en el nombre: dos reportes de la misma máquina el mismo día son dos archivos distintos. */
+const fileName=()=>[cleanName(Runtime.machine||Runtime.area||'MAQUINA'),cleanName(Runtime.area||Runtime.code||'AREA'),String($('d').value||fechaLocal()).replaceAll('-',''),currentReportFolio].filter(Boolean).join('-');
+const exportFiles=results=>results.map(r=>({name:r.name,format:r.format,mime:r.format==='pdf'?PDF_MIME:XLSX_MIME}));
 function blobBase64(blob){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -71,8 +74,8 @@ const META_LABELS=['Área','Máquina','Fecha','Hora','Tipo','Estado','Tipo de ch
 function statusKind(v){
   const t=String(v==null?'':v).trim().toUpperCase();
   if(/^(OK|SÍ|SI|ENTREGADO|ENGRASADA)$/.test(t))return 'ok';
-  if(/^(NO|FALLA)$/.test(t))return 'bad';
-  if(/^(PENDIENTE|EN PROCESO|EN PARO)$/.test(t))return 'warn';
+  if(/^(NO|FALLA|EN PARO)$/.test(t))return 'bad';
+  if(/^(PENDIENTE|EN PROCESO)$/.test(t))return 'warn';
   if(t==='N/A')return 'na';
   return '';
 }
@@ -85,13 +88,25 @@ function splitReportRows(rows){
   });
   return{meta,body};
 }
+/* Clave que distingue a esta tablet en sus folios. Nace sola y se puede cambiar en Herramientas. */
+function claveTablet(){
+  let c=store.get(KEYS.tabletKey,'');
+  if(!/^[A-Z0-9]{1,4}$/.test(c)){const L='ABCDEFGHJKLMNPQRSTUVWXYZ',x=s=>s[Math.floor(Math.random()*s.length)];c=x(L)+x('23456789')+x(L);store.set(KEYS.tabletKey,c)}
+  return c;
+}
+function renderClaveTablet(){const c=claveTablet();$('claveTablet').value=c;$('claveTabletEjemplo').textContent='Así salen: MTTO-'+new Date().getFullYear()+'-'+c+'-00001. Use una distinta en cada tablet.'}
+function cambiarClaveTablet(input){
+  const c=cleanName(input.value).slice(0,4);
+  if(!c)toast('Escriba de 1 a 4 letras o números.');else if(store.set(KEYS.tabletKey,c))toast('Los siguientes folios llevan '+c+'.');
+  renderClaveTablet();
+}
 function currentFolio(){
   const key=KEYS.folioCounter;let n=Number(store.get(key,'0'));if(!Number.isSafeInteger(n)||n<0)n=0;
   const date=new Date(),year=date.getFullYear();
   const yearKey=KEYS.folioYear,oldYear=Number(store.get(yearKey,'0'));
   if(oldYear!==year){n=0;store.set(yearKey,String(year))}
   n++;store.set(key,String(n));
-  return 'MTTO-'+year+'-'+String(n).padStart(5,'0');
+  return 'MTTO-'+year+'-'+claveTablet()+'-'+String(n).padStart(5,'0');
 }
 function singleReportDoc(rows,extraMeta){
   const sp=splitReportRows(rows);
@@ -99,11 +114,11 @@ function singleReportDoc(rows,extraMeta){
   const folio=currentReportFolio||currentFolio();
   return[[title,'',3],['Folio',folio,2],...sp.meta,...(extraMeta||[]).map(m=>[m[0],m[1],2]),['Campo / componente','Resultado / valor',4],...sp.body.map(r=>[r[0],r[1]||'—',r[2]])];
 }
-function batchExcelRows(){
-  const rows=[['REPORTE DE CHEQUEO DIARIO','',3],['Fecha de generación',new Date().toLocaleString('es-MX'),2],['Total de informes',String(DailyBatch.reports.length),2]];
+function batchExcelRows(folio){
+  const rows=[['REPORTE DE CHEQUEO DIARIO','',3],...(folio?[['Folio',folio,2]]:[]),['Fecha de generación',new Date().toLocaleString('es-MX'),2],['Total de informes',String(DailyBatch.reports.length),2]];
   DailyBatch.reports.forEach((report,i)=>{
     const sp=splitReportRows(report.rows);
-    rows.push(['INFORME '+(i+1)+' · '+report.machine,'',1],...sp.meta,['Campo / componente','Resultado / valor',4],...sp.body.map(r=>[r[0],r[1]||'—',r[2]]));
+    rows.push(['INFORME '+(i+1)+' · '+report.machine,'',1],...sp.meta.map(m=>m[0]==='Tipo'?['Tipo','DIARIO',2]:m),['Campo / componente','Resultado / valor',4],...sp.body.map(r=>[r[0],r[1]||'—',r[2]]));
   });
   return rows;
 }
@@ -119,7 +134,7 @@ function buildXlsx(rows,photoRows=[]){
     const a=row[0],b=row[1],t=row[2];
     if(t===3){add(a,'',1,1,34,true);add('Chiaplast · Departamento de Mantenimiento','',2,2,20,true);add('','',13,13,5,true);add('','',0,0,8,true)}
     else if(t===1)add(a,'',3,3,22,true);
-    else if(t===2)add(a,b,5,6);
+    else if(t===2)add(a,b,5,{bad:10,warn:11}[statusKind(b)]||6);
     else if(t===4)add(a,b,4,4,20);
     else add(a,b,7,VS[statusKind(b)]||8);
   });
@@ -146,7 +161,7 @@ function buildXlsx(rows,photoRows=[]){
   const xf=(font,fl,b,al)=>'<xf numFmtId="0" fontId="'+font+'" fillId="'+fl+'" borderId="'+b+'" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment '+al+'/></xf>';
   const L='horizontal="left" vertical="center" wrapText="1" indent="1"',T='horizontal="left" vertical="top" wrapText="1" indent="1"';
   const styles=H+'<styleSheet xmlns="'+M+'"><fonts count="9">'
-    +f(0,11,'FF172B3A')+f(1,11,'FF172B3A')+f(1,11,'FFFFFFFF')+f(1,18,'FFFFFFFF')+f(1,11,'FF13804A')+f(1,11,'FFB3261E')+f(1,11,'FF176B45')+f(0,11,'FF7A8791')+f(0,9,'FF7A8791',1)
+    +f(0,11,'FF172B3A')+f(1,11,'FF172B3A')+f(1,11,'FFFFFFFF')+f(1,18,'FFFFFFFF')+f(1,11,'FF13804A')+f(1,11,'FFB3261E')+f(1,11,'FF9A5B00')+f(0,11,'FF7A8791')+f(0,9,'FF7A8791',1)
     +'</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FF172B3A')+fill('FFEAF0F4')+fill('FF23865A')+'</fills>'
     +'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'+bd+'</borders>'
     +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="15">'
@@ -264,7 +279,7 @@ function buildPdf(rows,sig,opts){
   const landscape=!!(opts&&opts.orientation==='landscape');
   const W=landscape?842:595,H=landscape?595:842,M=40,CW=W-2*M,BOT=H-56,generated=new Date().toLocaleString('es-MX');
   const STEEL='0.09 0.17 0.23',ACC='0.14 0.53 0.35',LINE='0.82 0.86 0.89',LIGHT='0.92 0.94 0.96';
-  const COL={ok:'0.07 0.50 0.29',bad:'0.70 0.15 0.12',warn:'0.14 0.42 0.29',na:'0.48 0.53 0.57','':'0.09 0.17 0.23'};
+  const COL={ok:'0.07 0.50 0.29',bad:'0.70 0.15 0.12',warn:'0.60 0.36 0.00',na:'0.48 0.53 0.57','':'0.09 0.17 0.23'};
   const trow=rows.find(r=>r[2]===3);const docTitle=trow?trow[0]:'REPORTE DE MANTENIMIENTO';
   const pages=[],pagePhotoRefs=[];let ops,y,sigPage=-1;
   const R=(x,yt,w,h,fill,stroke)=>{ops.push((fill?fill+' rg ':'')+(stroke?stroke+' RG 0.5 w ':'')+x.toFixed(2)+' '+(H-yt-h).toFixed(2)+' '+w.toFixed(2)+' '+h.toFixed(2)+' re '+(fill&&stroke?'B':fill?'f':'S'))};
@@ -385,19 +400,21 @@ async function generateExports(rows,baseName,choice,sig){
   return results;
 }
 async function send(){
-  const b=$('sendBtn')||$('confirmActionBtn');b.disabled=true;offerFailureFollowup();currentReportFolio='';
+  const b=$('sendBtn')||$('confirmActionBtn');b.disabled=true;currentReportFolio='';
   try{
     b.innerHTML='<span class="spin"></span>Generando…';
     if(!isDaily()){
       if(!$('releaseMachineStatus').value){$('releaseMachineStatus').focus();throw new Error('Indica cómo funciona la máquina en la línea antes de liberar.')}
       updateReleaseField();appendFinalReleaseRows();saveDraft();
     }
+    const fallas=puntosEnFalla(),conTarea=quiereSeguimiento(fallas);
     currentReportFolio=currentFolio();const baseName=fileName();
     const resolvedRows=await resolveReportEvidence(Runtime.rows.slice(1));
     const exportRows=singleReportDoc(resolvedRows,[]);
     const results=await generateExports(exportRows,baseName,selectedExport('exportChoice'),isDaily()?null:{ccm:Signatures.ccm,responsable:Signatures.responsable,production:Signatures.production});
     showDone(results,'Reporte generado');
-    addRecent({id:currentReportFolio,folio:currentReportFolio,n:results.map(r=>r.name).join(', '),files:results.map(r=>({name:r.name,format:r.format,mime:r.format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a:Runtime.area,m:Runtime.machine||'',w:fmtD($('d').value)+' '+$('t').value,k:Runtime.checkType,rows:exportRows});
+    addRecent({id:currentReportFolio,folio:currentReportFolio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:Runtime.area,m:Runtime.machine||'',w:fmtD($('d').value)+' '+$('t').value,k:Runtime.checkType,rows:exportRows});
+    if(conTarea)crearSeguimiento(fallas,currentReportFolio);
     store.del(draftStorageKey());store.set(KEYS.preventiveDrafts,JSON.stringify(draftIndex().filter(x=>x.key!==draftStorageKey())));
     /* El reporte ya incrustó las fotos: se borra lo guardado para que el siguiente preventivo
        de esta máquina no herede fotos ni refacciones. Lo que está en memoria se conserva
