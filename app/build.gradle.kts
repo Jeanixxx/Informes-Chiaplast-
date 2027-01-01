@@ -15,8 +15,8 @@ val hasCompleteReleaseSigningValues = releaseSigningValues.all { !it.isNullOrBla
 require(!hasReleaseSigningValues || hasCompleteReleaseSigningValues) {
     "Release signing requires ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
 }
-/* Versión: se cambia solo aquí y solo sube. 1.4.0 -> 10400. Las compilaciones viejas llegaron al código 84. */
-val appVersion = "1.4.0"
+/* Versión: se cambia solo aquí y solo sube. 1.5.0 -> 10500. Las compilaciones viejas llegaron al código 84. */
+val appVersion = "1.5.0"
 val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
 android {
@@ -72,6 +72,20 @@ val copyMainWebApp by tasks.registering(Sync::class) {
 }
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/chiaplastAssets"))
 tasks.named("preBuild").configure { dependsOn(copyMainWebApp) }
+/* La nube de trabajo solo va en la versión final: app/src/release/assets/www/js/nube-config.js ocupa el lugar del archivo de www/.
+   Aquí se revisa lo que de verdad quedó en cada versión; si no es lo esperado, no se compila. */
+val releaseCloud = file("src/release/assets/www/js/nube-config.js").readText()
+val releaseCloudProject = requireNotNull(Regex("https://([a-z0-9]{20})\\.supabase\\.co").find(releaseCloud)) { "Falta la nube de la versión final." }.groupValues[1]
+listOf("Debug" to false, "Release" to true).forEach { (variant, isFinal) ->
+    tasks.matching { it.name == "merge${variant}Assets" }.configureEach {
+        doLast {
+            val merged = outputs.files.asFileTree.files.filter { it.path.replace('\\', '/').endsWith("/www/js/nube-config.js") }
+            check(merged.isNotEmpty()) { "$name: no quedó nube-config.js." }
+            if (isFinal) check(merged.all { it.readText() == releaseCloud }) { "$name: la versión final no lleva su nube." }
+            else check(outputs.files.asFileTree.files.none { it.readText(Charsets.ISO_8859_1).contains(releaseCloudProject) }) { "$name: la versión de prueba lleva la nube de trabajo." }
+        }
+    }
+}
 tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
     doFirst {
         check(hasCompleteReleaseSigningValues) {

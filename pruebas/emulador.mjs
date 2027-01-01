@@ -4,9 +4,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { crearNube, servir, CLAVE } from './nube-simulada.mjs';
 
 const [vieja, prueba, siguiente, final] = process.argv.slice(2);
 const CABLE = process.env.PARTE === 'cable'; // la copia por cable corre aparte, en otro emulador
+const NUBE = process.env.PARTE === 'nube'; // y el envío a la nube, también
 const T = 'mx.chiaplast.mantenimiento', P = T + '.prueba';
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 28 }).toString().trim();
@@ -62,7 +64,7 @@ async function conectar(url, pid) {
 /* La clave de la tablet y los avisos ya dados son de cada equipo: no viajan en el respaldo. El índice de preventivos nace
    solo al abrir esta versión con folios anteriores. */
 const distinto = (a, b) => { const x = JSON.parse(a), y = JSON.parse(b), r = []; const ver = (m, n, q) => { for (const k of new Set([...Object.keys(m || {}), ...Object.keys(n || {})])) if (JSON.stringify((m || {})[k]) !== JSON.stringify((n || {})[k])) r.push(q + k) }; ver(x, y, ''); return r.join(', ') };
-const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion|tablet$|notas_avisadas$|preventivos$)/.test(k))o[k]=localStorage.getItem(k)}
+const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion|tablet$|nube|notas_avisadas$|preventivos$)/.test(k))o[k]=localStorage.getItem(k)}
   const b=(n,s)=>new Promise((ok,mal)=>{const r=indexedDB.open(n,1);r.onsuccess=()=>{const q=r.result.transaction(s).objectStore(s).getAll();q.onsuccess=()=>{r.result.close();ok(q.result)}};r.onerror=()=>mal(r.error)});
   const orden=x=>Object.fromEntries(Object.entries(x).sort());return JSON.stringify([orden(o),await b('chiaplast-parts-photos-v1','photos'),await b('chiaplast-notes-v1','notes')])})()`;
 const SEMBRAR = marca => `(async()=>{const h=new Date().toISOString();
@@ -87,9 +89,61 @@ const alarmas = p => (intenta('shell', 'dumpsys', 'alarm').match(new RegExp(`RTC
 const cargar = async (a, texto, nombre = 'r.json') => { await a.ev('window.__p=[];1'); for (let i = 0; i < texto.length; i += 1 << 20) await a.ev(`__p.push(${JSON.stringify(texto.slice(i, i + (1 << 20)))}),1`); return a.ev(`(async()=>{root('tools');await elegirRespaldo({files:[new File(__p,${JSON.stringify(nombre)})],value:''});return $('respaldoDetalle').textContent})()`); };
 const esperaMenu = async a => { for (let i = 0; i < 120; i++) { await espera(250); try { if (await a.ev("document.querySelector('.screen.active').id==='menu'&&!window.__antes")) return; } catch {} } throw new Error('no volvió al menú'); };
 
+/* Etapa 6. La nube es nube-simulada.mjs, en esta misma computadora: el emulador la ve como su propio localhost con «adb reverse». */
+async function parteNube() {
+  const PUERTO = 54321, nube = crearNube(); nube.cuenta('tablet@ejemplo.mx', 'inventada', 'Tablet CAM'); await servir(nube, PUERTO);
+  const proyecto = /https:\/\/([a-z0-9]{20})\./.exec(readFileSync('app/src/release/assets/www/js/nube-config.js', 'utf8'))[1], adentro = apk => execFileSync('unzip', ['-p', apk], { maxBuffer: 1 << 29 }).includes(proyecto);
+  ok(!adentro(prueba) && adentro(final), 'el APK de prueba no trae la dirección de la nube de trabajo; el final sí');
+  const cable = si => si ? adb('reverse', 'tcp:' + PUERTO, 'tcp:' + PUERTO) : intenta('reverse', '--remove', 'tcp:' + PUERTO);
+  const avion = si => { adb('shell', 'cmd', 'connectivity', 'airplane-mode', si ? 'enable' : 'disable'); return intenta('shell', 'settings', 'get', 'global', 'airplane_mode_on'); };
+  const corto = () => p.ev("$('nubeCorto').textContent"), hasta = async (f, seg) => { const t = Date.now(); while (Date.now() - t < seg * 1000) { if (await f()) return Math.round((Date.now() - t) / 1000) + ' s'; await espera(500); } return ''; };
+  const liberar = async maq => { await p.ev(LLENAR(maq)); await p.ev('send()'); ok(await p.ev("document.querySelector('.screen.active').id") === 'done', 'liberada ' + maq); await p.ev('finish()'); };
+  const matar = async () => { adb('shell', `run-as ${P} kill -9 ${p.pid}`); await espera(700); p = await abrir(P); await p.lista(); };
+  const VIGILAR = "window.__v=[];document.addEventListener('securitypolicyviolation',e=>__v.push(e.violatedDirective+' '+e.blockedURI));1";
+
+  adb('install', prueba); await permisos(P); cable(true); let p = await abrir(P); ok(!!p, 'la app de prueba abre'); await p.lista(); await p.ev(VIGILAR);
+  ok(await p.ev("$('nubeCorto').hidden") && !nube.peticiones.length, 'sin conectar no pide nada');
+
+  /* La app no sale de la app */
+  await p.ev(`location.href='http://localhost:${PUERTO}/otra-pagina';1`); await espera(2500);
+  ok(/assets\/www\/index\.html/.test(await p.ev('location.href')) && !nube.peticiones.length, 'una dirección de fuera no se abre dentro de la app');
+  await p.ev(`(()=>{const m=document.createElement('iframe');m.src='http://localhost:${PUERTO}/marco';document.body.append(m);setTimeout(()=>m.remove(),1500)})()`); await p.ev("fetch('http://127.0.0.1:54321/fuera').then(()=>1,()=>0)"); await espera(2000);
+  const v = JSON.parse(await p.ev('JSON.stringify(__v.splice(0))')); ok(v.some(x => /^frame-src/.test(x)) && v.some(x => /^connect-src/.test(x)) && !nube.peticiones.length, 'ni en un marco, ni por petición: ' + v.join(', '));
+  ok(await p.ev("['https://example.com/x.apk','http://abcdefghijklmnopqrst.supabase.co/storage/v1/object/sign/x','intent://x'].map(u=>Bridge.openDownload(u)).join()") === 'error,error,error', 'Android no abre descargas de otra parte');
+
+  /* Conectar */
+  await p.ev(`(async()=>{root('tools');$('nubeDireccion').value='http://localhost:${PUERTO}';$('nubeClave').value='${CLAVE}';$('nubeCorreo').value='tablet@ejemplo.mx';$('nubeContrasena').value='inventada';await Envios.conectar();await Envios.intentar()})()`);
+  const error = await p.ev("$('nubeError').textContent"); ok(await p.ev("$('nubeNombre').textContent") === 'Tablet CAM', 'se conecta con la cuenta de la tablet' + (error ? ': ' + error : '')); await p.ev("root('menu')");
+  ok(!await p.ev("JSON.stringify({...localStorage}).includes('inventada')"), 'la contraseña no se guarda');
+
+  /* Sin red: avión y sin cable. Tres preventivos, Android mata la app y vuelve la red. */
+  info('modo avión: ' + avion(true)); cable(false); await espera(3000); info('navigator.onLine en avión: ' + await p.ev('navigator.onLine'));
+  for (const m of ['BK-1', 'BK-2', 'BK-3']) await liberar(m);
+  ok(await hasta(async () => await corto() === '3 por enviar', 20), 'sin red, los 3 quedan por enviar: ' + await corto()); ok(!nube.envios.size, 'y la nube no tiene nada');
+  await espera(9000); await matar(); await p.ev(VIGILAR); ok(await hasta(async () => await corto() === '3 por enviar', 20), 'matada y vuelta a abrir, siguen los 3');
+  cable(true); info('modo avión: ' + avion(false)); const tardo = await hasta(async () => nube.envios.size >= 3, 200); ok(tardo, 'vuelve la red y se mandan solos, sin tocar nada, en ' + tardo);
+  ok(await hasta(async () => await corto() === 'Todo enviado', 30), 'la app dice «Todo enviado»'); await espera(3000);
+  ok(nube.envios.size === 3 && new Set([...nube.envios.values()].map(x => x.registro.maquinaId)).size === 3, 'en la nube hay 3, ni 2 ni 4: ' + [...nube.envios.values()].map(x => x.registro.folio + ' ' + x.registro.maquinaId).join(', '));
+
+  /* La respuesta se pierde, y matar la app con todo enviado */
+  nube.perder = 1; await liberar('BK-4'); ok(await hasta(async () => nube.envios.size === 4, 20), 'llega el cuarto, pero la respuesta se corta'); await p.ev('Envios.ahora()'); ok(nube.envios.size === 4 && await corto() === 'Todo enviado', 'al repetirlo sigue siendo uno');
+  await p.ev(`(async()=>{for(const m of ['BK-5','BK-6']){startWorkflow('daily');DailyBatch.area='CAM';DailyBatch.code='CAM';selectDailyMachine(m,'CAM');document.querySelectorAll('#ext .seg').forEach(g=>g.children[0].click());$('gStatus').children[0].click();review()}await finishDailyBatch(true);finish();await Envios.intentar()})()`);
+  ok(await hasta(async () => [...nube.envios.values()].filter(x => x.clase === 'recorrido').length === 2, 20), 'un recorrido de 2 máquinas llega como 2');
+  await espera(6000); const k = nube.peticiones.filter(x => /enviar/.test(x.ruta)).length; await matar(); await espera(4000); ok(nube.envios.size === 6 && nube.peticiones.filter(x => /enviar/.test(x.ruta)).length === k && await corto() === 'Todo enviado', 'matada otra vez, no manda nada de nuevo');
+  await p.ev("root('tools');$('nubeTarjeta').scrollIntoView()"); await espera(800); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/nube.png']);
+
+  /* Con la regla de contenido puesta: fotos, Excel, PDF, respaldo */
+  await p.ev(VIGILAR); await p.ev("(async()=>{const c=document.createElement('canvas');c.width=c.height=40;const f=c.toDataURL('image/jpeg');await resizeNoteImage(await (await fetch(f)).blob());preventivePhotos.before=[f];const i=new Image();i.src=f;await i.decode();await respaldar()})()");
+  await p.ev(LLENAR('BK-7')); await p.ev("(()=>{document.querySelector('#releaseFinal input[value=both]').checked=true})()"); await p.ev('send()'); ok(descargasDe(/^BK7-.*\.(pdf|xlsx)$/).length === 2 && descargasDe(/^Respaldo_Informes/).length === 1, 'Excel, PDF y respaldo salen igual');
+  const w = await p.ev('JSON.stringify(__v)'); ok(w === '[]', 'la regla de contenido no estorba a nada de la app: ' + w);
+  ok(!leer(descargasDe(/^Respaldo_Informes/)[0]).includes('refresco-'), 'el respaldo no lleva la sesión'); ok(!/mx\.chiaplast/.test(intenta('shell', 'logcat', '-b', 'crash', '-d')), 'la app no se cerró por un error');
+  p.cerrar();
+}
+
 try {
   info('Android ' + adb('shell', 'getprop', 'ro.build.version.release') + ', WebView ' + (intenta('shell', 'dumpsys', 'webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0]);
   intenta('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); // el lanzador del emulador a veces avisa que no responde y tapa todo
+  if (NUBE) { await parteNube(); console.log('\n' + n + ' comprobaciones en Android OK'); process.exit(0); }
   /* 1. La app de hoy, con datos */
   adb('install', vieja); await permisos(T); let a = await abrir(T);
   ok(!!a, 'la consola de Chrome sí entra a una app de depuración como la de hoy, sin cambiarle nada');
@@ -112,7 +166,7 @@ try {
   /* 4. La de prueba se instala al lado y la reconoce */
   adb('install', prueba); await permisos(P); let p = await abrir(P); await p.lista();
   await p.ev("root('tools')"); const otra = await p.ev("$('otraApp').textContent"); ok(/firma distinta/i.test(otra), 'la de prueba se instala al lado y reconoce a la de hoy: ' + otra);
-  ok(/1\.4\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
+  ok(/1\.5\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
 
   if (!CABLE) {
   /* 5. Restaurar el rescate */
@@ -169,7 +223,7 @@ try {
 
   /* 10. Actualizar encima con la misma firma */
   const previo = await p.ev(LEER); await espera(6000); p.cerrar(); adb('install', '-r', siguiente); p = await abrir(P); await p.lista(); await p.ev("root('tools')");
-  ok(/1\.4\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
+  ok(/1\.5\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
   ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor');
 
   /* 10b. Etapa 2: el historial abre también los Excel, cada folio el suyo */

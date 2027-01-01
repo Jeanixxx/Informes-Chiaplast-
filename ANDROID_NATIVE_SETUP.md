@@ -23,10 +23,23 @@ La versión se cambia en un solo lugar, `appVersion` en `app/build.gradle.kts`, 
 
 Las tablets que ya tienen una versión anterior tienen otra firma: antes de cambiarlas hay que rescatar sus datos con `herramientas/RESCATE.md`. **Desinstalar borra todo.**
 
-## Respaldo
-En Herramientas, **Respaldar** guarda en Descargas/Chiaplast un solo archivo con historial, formatos en curso con firmas, fotos, notas, avisos y calendario. **Restaurar** revisa el archivo completo, enseña los conteos, guarda antes una copia de lo que hay y cambia todo o nada. El archivo no va cifrado: contiene nombres y firmas.
+## Nube (1.5.0)
+En Herramientas, tarjeta **Nube**: correo y contraseña de la cuenta de la tablet y **Conectar**. Antes, en Statistics, hay que correr `supabase/etapa-6/1-tablets.sql` y dar de alta la cuenta con `chiaplast_alta_tablet`. Una cuenta de persona no sirve para esto.
 
-Pruebas: `npm install --no-save jsdom@31.3.0 fake-indexeddb@6.2.9`, y luego `node pruebas/respaldo.test.cjs`, `etapa2`, `etapa3`, `etapa4` y `node pruebas/ejemplo.cjs`.
+- Se envía solo lo que se libere, marque o recorra desde que se conecta, con o sin internet en ese momento. Lo de antes se cuenta aparte y se envía si se toca **Enviar también lo de antes**.
+- La tablet solo deja cosas: no lee, no cambia y no borra nada de la nube. Repetir un envío no duplica.
+- No se envían fotos ni firmas dibujadas; el registro solo dice cuántas hay. **Enviar archivo a Statistics** sigue igual.
+- La contraseña no se guarda. La sesión es de esa tablet: no va en el respaldo ni cambia al restaurar.
+- Con sesión, pregunta cada 6 horas si hay una versión nueva. Lee `informes.json` del almacén privado `chiaplast-versiones`, por ejemplo `{"version":"1.6.0","notas":"Qué trae","android":{"archivo":"informes-1.6.0.apk"}}`. Se puede agregar `sha256` dentro de `android`. Si no existe, no dice nada.
+
+La dirección de la nube de trabajo está solo en `app/src/release/assets/www/js/nube-config.js`, que va en la versión final. **Informes Prueba** no la trae y no la acepta: pide la dirección y la clave pública de una nube de prueba. Gradle detiene la compilación si esto no se cumple.
+
+Para probar sin internet: `node pruebas/nube-simulada.mjs 54321`, `adb reverse tcp:54321 tcp:54321`, y en Informes Prueba la dirección `http://localhost:54321`.
+
+## Respaldo
+En Herramientas, **Respaldar** guarda en Descargas/Chiaplast un solo archivo con historial, formatos en curso con firmas, fotos, notas, avisos y calendario. **Restaurar** revisa el archivo completo, enseña los conteos, guarda antes una copia de lo que hay y cambia todo o nada. Lleva también los recorridos que se guardan para la nube. El archivo no va cifrado: contiene nombres y firmas.
+
+Pruebas: `npm install --no-save jsdom@31.3.0 fake-indexeddb@6.2.9`, y luego `node pruebas/respaldo.test.cjs`, `etapa2`, `etapa3`, `etapa4`, `etapa4-doc`, `etapa6` y `node pruebas/ejemplo.cjs`.
 
 ## Capacidades
 - Formularios, borradores, recordatorios, Kanban y calendario local de mantenimiento preventivo en WebView. El calendario permite programar una máquina para un día o un periodo de siete días, abrir la orden y marcarla como hecha o aún no hecha.
@@ -38,4 +51,6 @@ Pruebas: `npm install --no-save jsdom@31.3.0 fake-indexeddb@6.2.9`, y luego `nod
 - Las notas y fotografías caducadas se eliminan cuando la app vuelve a ejecutarse; Android no ejecuta la limpieza de IndexedDB mientras el proceso está cerrado.
 
 ## Permisos y límites
+Internet y estado de la red se usan solo para la nube. Dentro de la app solo se abre la app: la página no carga nada de fuera (regla de contenido en `www/index.html`) y cualquier otra dirección se ignora.
+
 Android 13+ solicita permiso de notificaciones. Android 12+ puede pedir autorización de alarmas exactas en Ajustes. Si el usuario la niega, no se puede garantizar puntualidad exacta. La optimización de batería del fabricante también puede afectar avisos. Validar en un dispositivo real antes de uso en planta.

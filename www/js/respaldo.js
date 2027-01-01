@@ -39,8 +39,9 @@ async function guardarRespaldo(prefijo,avance){
   try{const r=await N.exportar(t=>destino.escribir(t),{version:appVersion(),avance});return {...r,nombre,lugar:destino.cerrar()}}
   catch(e){destino.cancelar();throw e}
 }
+/* Devuelve true si el archivo quedó completo. */
 async function respaldar(){
-  if(respaldoOcupado)return;
+  if(respaldoOcupado)return false;
   respaldoOcupar(true,'Respaldando…');respaldoDetalle('');
   try{
     const r=await guardarRespaldo('Respaldo_Informes',(i,n)=>respaldoOcupar(true,'Respaldando foto '+i+' de '+n+'…'));
@@ -48,8 +49,8 @@ async function respaldar(){
     respaldoDetalle('<p class="muted"><b>Respaldo guardado</b> en '+esc(r.lugar)+':<br>'+esc(r.nombre)+'</p>'+conteoHtml(r.conteo)
       +(r.faltan?'<p class="muted">'+r.faltan+' fotografía(s) ya no estaban en el dispositivo y no se pudieron copiar.</p>':'')
       +'<p class="muted">Pásalo a una computadora o memoria. Si solo está en este dispositivo, se pierde con él.</p>');
-    toast('Respaldo guardado.');
-  }catch(e){respaldoDetalle('<p class="muted">No se hizo el respaldo. '+esc(e&&e.message||'Error desconocido.')+'</p>');toast('No se pudo guardar el respaldo.')}
+    toast('Respaldo guardado.');return true;
+  }catch(e){respaldoDetalle('<p class="muted">No se hizo el respaldo. '+esc(e&&e.message||'Error desconocido.')+'</p>');toast('No se pudo guardar el respaldo.');return false}
   finally{respaldoOcupar(false);renderRespaldo()}
 }
 

@@ -61,6 +61,8 @@ function choosePreventiveMachine(machine,code){
   startCheck('preventive');
 }
 function prepararRecorrido(){DailyBatch.active=true;DailyBatch.reports=loadDailyBatch();DailyBatch.editIndex=-1}
+/* Al abrir: la app se cerró con el recorrido ya entregado y el lote sin vaciar. Sin esto saldría otra vez, con otro folio. */
+async function cerrarRecorridoEntregado(){if(await Envios.loteEntregado(loadDailyBatch()))store.del(dailyBatchKey())}
 function beginDailyBatch(){
   prepararRecorrido();
   renderDailyBatch();go('dailyArea');
@@ -131,8 +133,10 @@ async function finishDailyBatch(skipConfirm=false){
     const results=await generateExports(batchExcelRows(folio),baseName,selectedExport('batchExportChoice'),null,ids);
     showDone(results,'Reporte diario generado');
     addRecent({id:folio,folio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:'Diario ('+DailyBatch.reports.length+' máquinas)',maquinaIds:ids,w:new Date().toLocaleDateString('es-MX'),k:'daily'});
+    /* Antes de vaciar el lote: desde aquí ya está entregado, aunque la app se cierre. */
+    try{await Envios.guardarRecorrido(DailyBatch.reports,folio)}catch(e){alert('El reporte salió, pero el recorrido no se guardó en la tablet: no se va a enviar a la nube.\n\nHaga un respaldo en Herramientas y libere espacio.')}
     DailyBatch.reports=[];DailyBatch.active=false;DailyBatch.editIndex=-1;if(Runtime.batchMode)Captura=null;saveDailyBatch();store.del(dailyBatchKey());Runtime.batchMode=false;
-    history.replaceState({s:'done'},'');show('done');
+    history.replaceState({s:'done'},'');show('done');Envios.cambio();
   }catch(e){toast(e.message||'No se pudo generar el reporte.')}
   finally{b.disabled=false;b.textContent='Terminar y guardar';renderDailyBatch()}
 }

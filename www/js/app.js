@@ -33,10 +33,10 @@ function show(id){
   if(['form','confirm','releaseFinal'].includes(id))pintarCorreccion();
   if(id==='form'&&!isDaily())pintarNombres('pmHizo',true);
   if(id==='releaseFinal'){pintarNombres('releaseLibero');pintarLiberar()}
-  if(id==='menu'){renderRecent();renderHomeFollowup();renderSavedPreventiveDraftCount()}
+  if(id==='menu'){renderRecent();renderHomeFollowup();renderSavedPreventiveDraftCount();Envios.pintar()}
   if(id==='preventiveDrafts')renderSavedPreventiveDrafts();
   if(id==='specialWorks')specialRender();
-  if(id==='tools'){renderRespaldo();renderClaveTablet()}
+  if(id==='tools'){renderRespaldo();renderClaveTablet();Envios.pintar()}
   if(id==='preventiveBoard')renderPmBoard();
   if(id==='weeklyCalendar')renderWeekly();
   if(id==='plano')renderPlano();
@@ -555,6 +555,7 @@ syncAppState();
 Promise.all([storageReady,new Promise(r=>setTimeout(r,1500))]).then(()=>{
   syncAppState();
   root(AppState.session?'menu':'login');
+  Envios.arrancar().catch(()=>{});
   revisarRespaldoAlAbrir().catch(()=>{}).then(()=>Preventivos.avisarIlegibles()).then(()=>revisarNotas()).catch(()=>{});
 });
 setInterval(()=>{if(!document.hidden)revisarNotas().catch(()=>{})},60*60*1000);

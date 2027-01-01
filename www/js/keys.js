@@ -11,8 +11,10 @@ const KEYS={
   preventivos:'mtto_preventivos',
   /* Propias de cada tablet: no viajan en el respaldo (ver DEL_EQUIPO en respaldo-nucleo.js). */
   tabletKey:'mtto_tablet',notesWarned:'mtto_notas_avisadas',
+  /* Sesión de la tablet en la nube (nunca la contraseña) y desde cuándo, qué áreas y si se envía. */
+  nube:'mtto_nube',nubeEnvio:'mtto_nube_envio',
  schemaVersion:'mtto_schema_version',
-  idb:{partsPhotos:'chiaplast-parts-photos-v1',notes:'chiaplast-notes-v1',preventivos:'chiaplast-preventivos-v1'},
+  idb:{partsPhotos:'chiaplast-parts-photos-v1',notes:'chiaplast-notes-v1',preventivos:'chiaplast-preventivos-v1',envios:'chiaplast-envios-v1'},
   /* Claves por área/máquina */
   draft:(daily,code,name)=>(daily?'mtto_draft_daily':'mtto_draft')+'_'+String(code||'AREA')+'_'+String(name||'GENERAL').replace(/[^a-z0-9_-]/gi,'_'),
   parts:(code,name)=>'mtto_parts_'+[code||'AREA',name||'MAQUINA'].join('_').replace(/[^a-z0-9_-]/gi,'_'),

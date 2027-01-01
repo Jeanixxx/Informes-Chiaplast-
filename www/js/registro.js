@@ -141,5 +141,5 @@ const Registro=(()=>{
   function apretar(hex){let o='',n=0;const sale=()=>{o+=n>2?'('+n.toString(36)+')':'ff'.repeat(n);n=0};for(let i=0;i<hex.length;i+=2){const p=hex.slice(i,i+2);if(p==='ff')n++;else{sale();o+=p}}sale();return o}
   const soltar=t=>String(t||'').replace(/\(([0-9a-z]+)\)/g,(_,n)=>'ff'.repeat(parseInt(n,36)));
 
-  return {FORMATO,V,nuevo,persona,numero,noLiberada,enFalla,fallasDe,capturado,piezasDe,minutosDe,fechaDe,esPreventivo,deHistorial,traducir,deTablero,aMano,conFolio,conTablero,momento,vigentes,entre,mes,semana,archivo,huella,apretar,soltar};
+  return {FORMATO,V,nuevo,persona,numero,noLiberada,enFalla,fallasDe,capturado,piezasDe,minutosDe,esFecha,fechaDe,esPreventivo,deHistorial,traducir,deTablero,aMano,conFolio,conTablero,momento,vigentes,entre,mes,semana,archivo,huella,apretar,soltar};
 })();

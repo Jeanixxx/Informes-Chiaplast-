@@ -4,7 +4,8 @@
    Siempre se escribe primero IndexedDB y luego el índice. Las dos partes llevan el mismo sello: si al abrir no
    coincide, la app se cerró entre una y otra, y el índice se vuelve a hacer desde IndexedDB. También si en IndexedDB
    hay algo que el índice no tiene: pasa con la app abierta en dos ventanas.
-   Llaves: «preventivo|id|revisión», «preventivo-fotos|momento|id|revisión» y «preventivo-sello». */
+   Llaves: «preventivo|id|revisión», «preventivo-fotos|momento|id|revisión» y «preventivo-sello».
+   En la misma base van los recorridos diarios, «preventivo-recorrido|fecha|folio|lugar»: son de envios.js. */
 const Preventivos=(()=>{
   const FOTOS_DIAS=15,SELLO='preventivo-sello',base=()=>RespaldoNucleo.BASES.preventivos;
   const DEL_INDICE=['id','folio','revision','maquinaId','fecha','hora','estado','hizo','libero','origen','modificado','baja','tipo','maquina'];
@@ -103,7 +104,7 @@ const Preventivos=(()=>{
   const quitarFotosViejas=()=>pedir('readwrite',t=>{t.delete(IDBKeyRange.bound('preventivo-fotos|','preventivo-fotos|'+String(Date.now()-FOTOS_DIAS*864e5).padStart(14,'0')))});
   async function preparar(){
     leerIndice();if(!('indexedDB' in window))return;
-    for(const paso of [recoger,cuadrar,traducir,terminarCierres,quitarFotosViejas])try{await paso()}catch(e){}
+    for(const paso of [recoger,cuadrar,traducir,terminarCierres,cerrarRecorridoEntregado,quitarFotosViejas])try{await paso()}catch(e){}
   }
 
   /* ---------- Consultas ---------- */
@@ -122,7 +123,7 @@ const Preventivos=(()=>{
   async function marcarAMano(maquina,fecha){
     const r=Registro.aMano(maquina,fecha,new Date().toISOString()),antes=indice.get(r.id);
     if(antes){const x=await leer(r.id,1);if(x)r.creado=x.registro.creado}
-    return guardar([deRegistro(r)]);
+    const cupo=await guardar([deRegistro(r)]);Envios.cambio();return cupo;
   }
   /* Quitar = guardar el mismo identificador dado de baja. */
   async function quitarMarcas(marcas){
@@ -132,7 +133,7 @@ const Preventivos=(()=>{
       const x=await leer(m.id,1),r=x?x.registro:viejas.get(m.id);
       if(r)recs.push(deRegistro({...r,baja:true,modificado:ahora}));
     }
-    return guardar(recs);
+    const cupo=await guardar(recs);Envios.cambio();return cupo;
   }
 
   /* ---------- Liberar ---------- */
@@ -188,6 +189,7 @@ const Preventivos=(()=>{
     await cerrar(rec,igual);
     /* Lo que está en pantalla es ya lo liberado: si se corrige, el borrador nuevo lleva otra vez refacciones y fotos. */
     Runtime.reponer=true;
+    Envios.cambio();
     showDone(results,sinLiberar?'Cerrado como no liberada':registro.revision>1&&!igual?'Revisión '+registro.revision+' generada':'Reporte generado',sinLiberar);
     if(sinLiberar&&pendienteNoLiberada(registro.id))$('rMsg').textContent+='. El pendiente quedó en Kanban';
     if(registro.tipo==='correctivo')$('rMsg').textContent+='. Es correctivo: no cuenta como preventivo del mes.';
@@ -247,18 +249,25 @@ const Preventivos=(()=>{
 
   /* ---------- Archivo para Statistics ---------- */
   const noEncontrado=de=>'No se encontró lo capturado de '+de+'. Restaure un respaldo en Herramientas.';
+  /* Cada folio o marca con todas sus revisiones. viejas: las marcas del tablero anterior que nadie ha cambiado. */
+  async function agrupar(){
+    const m=new Map();
+    await recorrer(r=>{if(!r.documento)return;const g=m.get(r.id)||[];g.push(r.registro);m.set(r.id,g)});
+    return {guardados:[...m.values()],ya:new Set(m.keys()),viejas:tableroAnterior().filter(r=>!m.has(r.id)).map(r=>[r])};
+  }
+  /* Para la nube (envios.js): lo mismo que lleva el archivo, y cómo saber si cambió sin volver a leer todo. */
+  const grupos=async()=>{const g=await agrupar();return g.guardados.concat(g.viejas)};
+  const selloEnBase=async()=>{const x=await pedir('readonly',t=>t.get(SELLO));return x&&x.sello||''};
   /* faltan: los que están en el índice y no en IndexedDB. */
   async function armar(){
-    const grupos=new Map();
-    await recorrer(r=>{if(!r.documento)return;const g=grupos.get(r.id)||[];g.push(r.registro);grupos.set(r.id,g)});
-    const guardados=[...grupos.values()],ya=new Set(grupos.keys());
+    const {guardados,ya,viejas}=await agrupar();
     return {faltan:[...indice.values()].filter(x=>x.revision&&!ya.has(x.id)).length,
-      archivo:Registro.archivo(guardados.concat(tableroAnterior().filter(r=>!ya.has(r.id)).map(r=>[r])),{equipo:claveTablet(),creado:new Date().toISOString()})};
+      archivo:Registro.archivo(guardados.concat(viejas),{equipo:claveTablet(),creado:new Date().toISOString()})};
   }
   const armarArchivo=async()=>(await armar()).archivo;
 
   leerIndice();
-  return {preparar,guardar,leer,revisiones,lista,ver,porHistorial,marcarAMano,quitarMarcas,liberar,corregir,reponerFotos,cancelar,armar,armarArchivo,noEncontrado,avisarIlegibles,todos:()=>[...indice.values()]};
+  return {preparar,pedir,guardar,leer,revisiones,grupos,selloEnBase,lista,ver,porHistorial,marcarAMano,quitarMarcas,liberar,corregir,reponerFotos,cancelar,armar,armarArchivo,noEncontrado,avisarIlegibles,todos:()=>[...indice.values()]};
 })();
 
 const esCierreNoLiberado=()=>!isDaily()&&Registro.noLiberada($('releaseMachineStatus').value,$('ccmApproval').value);

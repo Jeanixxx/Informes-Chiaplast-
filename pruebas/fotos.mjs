@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { chromium } from 'playwright';
+import { crearNube, servir, CLAVE } from './nube-simulada.mjs';
 const [, , www, prefijo] = process.argv, TIPO = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
 const s = createServer(async (q, r) => { try { const n = q.url.split('?')[0], x = await readFile(join(www, n)); r.writeHead(200, { 'content-type': TIPO[extname(n)] || 'application/octet-stream' }); r.end(x); } catch { r.writeHead(404).end(); } }).listen(0);
 await new Promise(r => s.once('listening', r));
@@ -37,6 +38,17 @@ for (const [tam, width, height, colorScheme] of [['tel', 412, 892, 'light'], ['t
     await ya("go('notes');$('enviarPreventivos').scrollIntoView()"); await foto('historial-revision'); await ya("verRevision(Preventivos.todos().find(x=>x.maquinaId==='DIM:BM-1').id,1)"); await foto('revision-1'); await ya('cerrarHoja()'); await p.waitForTimeout(200);
     await ya("(async()=>{choosePreventiveMachine('BM-2','DIM');await new Promise(r=>setTimeout(r,300));document.querySelectorAll('#ext .seg').forEach(g=>g.children[0].click());$('gType').children[0].click();$('gStatus').children[0].click();review();markReadyForRelease();$('releaseMachineStatus').value='No funciona / requiere ajuste';updateReleaseField();$('releaseMachineStatus').scrollIntoView()})()"); await foto('cierre-no-liberada');
     if (await p.evaluate(() => !!globalThis.dibujarPlano)) { await ya('openPlano()'); await foto('plano-registro'); }
+  }
+  /* Etapa 6: la tarjeta Nube contra la nube simulada, y el Centro de Control ya conectado. */
+  if (await p.evaluate(() => { try { return !!(0, eval)('Envios'); } catch { return false; } })) {
+    const nube = crearNube(); nube.cuenta('tablet@ejemplo.mx', 'inventada', 'Tablet DIM'); const s6 = await servir(nube), tarjeta = async n => { await ya("root('tools');$('nubeTarjeta').scrollIntoView()"); await foto(n); };
+    await tarjeta('nube-sin-conectar');
+    await ya(`(async()=>{$('nubeDireccion').value='http://localhost:${s6.address().port}';$('nubeClave').value='${CLAVE}';$('nubeCorreo').value='tablet@ejemplo.mx';$('nubeContrasena').value='inventada';await Envios.conectar();await Envios.intentar()})()`);
+    nube.cortada = true; await ya("(async()=>{for(const m of ['CAM:BK-6','CAM:BK-7','CAM:BK-8'])await Preventivos.marcarAMano(m,fechaLocal())})()"); await p.waitForTimeout(600); await ya('Envios.intentar()');
+    await tarjeta('nube-3-por-enviar'); await ya("root('menu')"); await foto('inicio-3-por-enviar');
+    nube.cortada = false; nube.archivos['informes.json'] = JSON.stringify({ version: '9.0.0', notas: 'Ejemplo de aviso.', android: { archivo: 'informes-9.0.0.apk' } }); await ya('Envios.ahora()');
+    await tarjeta('nube-todo-enviado'); await ya("root('menu')"); await foto('inicio-todo-enviado');
+    await ya("(async()=>{APP_INFO.version='1.5.0';const a=JSON.parse(localStorage.getItem('mtto_nube_envio'));localStorage.setItem('mtto_nube_envio',JSON.stringify({...a,version:null}));await Envios.ahora()})()"); await foto('inicio-version-nueva'); s6.close();
   }
   await c.close();
 }

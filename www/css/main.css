@@ -1264,3 +1264,18 @@ input,select,textarea{border-color:var(--u-linea2)}
   #weeklyCalendar.wk-dense .wk-item.con-estado .wk-remove{top:0;right:0;transform:none}
   #weeklyCalendar.wk-dense .wk-item.con-estado .wk-remove::before{inset:-3px -3px -1px -18px}
 }
+
+/* Nube: tarjeta en Herramientas, renglón del Centro de Control y aviso de versión nueva. El color acompaña al texto, no lo sustituye. */
+.cc-nube{min-height:44px;margin:2px 0 -8px;padding:0;color:var(--u-gris);font-size:15px;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.cc-nube.mal{color:var(--u-aten)}
+.nube-nombre{margin:0;font-size:18px;font-weight:700}
+.nube-estado{margin:4px 0 12px;font-size:16px;font-weight:600;line-height:1.4}
+.nube-estado.bien{color:var(--u-bien)}
+.nube-estado.mal{color:var(--u-aten)}
+.nube-interruptor{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;margin:4px 0 14px;font-size:16px;font-weight:700}
+.nube-interruptor input{flex:none;width:28px;height:28px;accent-color:var(--u-azul)}
+.nube-antes{margin:0 0 18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.nube-antes .muted{padding-top:0}
+.version-nueva{padding:12px 14px;border-radius:var(--u-r);border-left:4px solid var(--u-azul);background:var(--u-azul-suave);color:var(--u-tinta)}
+.version-nueva:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.version-nueva p{flex:1 1 220px;margin:0;font-size:15px;font-weight:600;line-height:1.4}

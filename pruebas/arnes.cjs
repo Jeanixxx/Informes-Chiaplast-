@@ -7,6 +7,7 @@ const {IDBFactory,IDBKeyRange}=require('fake-indexeddb');
 const FDBObjectStore=require('fake-indexeddb/lib/FDBObjectStore').default||require('fake-indexeddb/lib/FDBObjectStore');
 const FDBDatabase=require('fake-indexeddb/lib/FDBDatabase').default||require('fake-indexeddb/lib/FDBDatabase');
 const RAIZ=path.join(__dirname,'..','www')+'/',NATIVO='https://appassets.androidplatform.net/evidence/';
+const FINAL=path.join(__dirname,'..','app/src/release/assets/www/js/nube-config.js'); // o.final: con la configuración de la versión final
 const foto=n=>Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.alloc(900+n*7,n)]);
 class Device{ // lo que sobrevive a cerrar la app
   constructor(n=0){this.ls={};this.idb=new IDBFactory();this.descargas=[];this.alarmas={};this.evidencia=new Map();this.n=n;this.paso=0;this.golpe=0;this.falla=0;this.muerto=false;this.usado=0;this.espacio=Infinity}
@@ -45,21 +46,31 @@ async function boot(dev,o={}){
     getImageData:(x,y,W,H)=>{const d=new Uint8ClampedArray(W*H*4).fill(255);if(c.ink)for(let i=0;i<4*900;i++)if(i%4!==3)d[i+4*300*50]=0;return{data:d}},createImageData:(W,H)=>({data:new Uint8ClampedArray(W*H*4),W,H}),
     putImageData(d){for(let i=0;i<d.data.length;i+=4)if(d.data[i]<200){c.ink=true;break}}})};
   w.HTMLCanvasElement.prototype.setPointerCapture=function(){};w.HTMLCanvasElement.prototype.toDataURL=()=>'data:image/jpeg;base64,'+foto(40+trazo++).toString('base64');
+  /* Nube: toda petición a internet pasa por dev.nube (nube-simulada.mjs). Sin ella, o con dev.sinRed, es como no tener internet: nada sale de aquí. */
+  const aNube=async(u,op={})=>{
+    if(dev.muerto||dev.sinRed||!dev.nube)throw new TypeError('Failed to fetch');
+    const s=op.signal,corte=new Promise((_,mal)=>{if(s)s.addEventListener('abort',()=>mal(new Error('AbortError')))});corte.catch(()=>{});
+    const r=await Promise.race([dev.nube.manejar({metodo:op.method||'GET',url:u,cabeceras:op.headers||{},cuerpo:op.body||''}),corte]);
+    if(dev.muerto)return new Promise(()=>{});
+    return{ok:r.estado<300,status:r.estado,text:async()=>r.cuerpo};
+  };
+  Object.defineProperty(w,'crypto',{value:require('crypto').webcrypto,configurable:true});
+  if(dev.candados)Object.defineProperty(w.navigator,'locks',{value:dev.candados,configurable:true});
   w.Image=class{set src(v){this.width=800;this.height=600;setTimeout(()=>this.onload&&this.onload(),0)}};
-  let trazo=0;w.fetch=async u=>{u=String(u);const b=u.startsWith('data:')?Buffer.from(u.slice(u.indexOf(',')+1),'base64'):dev.evidencia.get(decodeURIComponent(String(u).replace(NATIVO,'')));if(!b)return{ok:false,status:404};return{ok:true,blob:async()=>Object.assign(new w.Blob([b]),{arrayBuffer:async()=>new Uint8Array(b).buffer})}};w.TextDecoder=TextDecoder;w.Uint8Array=Uint8Array;
+  let trazo=0;w.fetch=async(u,op)=>{u=String(u);if(/^http/.test(u)&&!u.startsWith(NATIVO))return aNube(u,op);const b=u.startsWith('data:')?Buffer.from(u.slice(u.indexOf(',')+1),'base64'):dev.evidencia.get(decodeURIComponent(String(u).replace(NATIVO,'')));if(!b)return{ok:false,status:404};return{ok:true,blob:async()=>Object.assign(new w.Blob([b]),{arrayBuffer:async()=>new Uint8Array(b).buffer})}};w.TextDecoder=TextDecoder;w.Uint8Array=Uint8Array;
   const nat=f=>(...a)=>{if(dev.muerto)throw new Error('muerto');return f(...a)};
   const guardar=(n,b)=>{if(b.length+dev.usado>dev.espacio)return false;let f=n,i=0;const d=n.lastIndexOf('.');while(dev.descargas.some(x=>x.name===f))f=n.slice(0,d)+' ('+(++i)+')'+n.slice(d);dev.descargas.push({name:f,b});dev.usado+=b.length;dev.ultimo=f;return true};
   if(!o.sinPuente){
     let sale=null,ev=null;
     const p={
       savedName:()=>dev.ultimo,saveReport:(n,m,b)=>{log.native.push(['saveReport',n]);return guardar(n,Buffer.from(b,'base64'))?'ok':'error'},
-      openSavedReport:()=>'ok',shareReport:()=>'ok',printHtmlReport:()=>'ok',
+      openDownload:u=>{log.native.push(['openDownload',u]);return/^https:\/\/[a-z0-9]{20}\.supabase\.co\//.test(u)?'ok':'error'},openSavedReport:()=>'ok',shareReport:()=>'ok',printHtmlReport:()=>'ok',
       scheduleReminder:j=>{const x=JSON.parse(j);dev.alarmas[x.id]=x;return'ok'},cancelReminder:i=>{delete dev.alarmas[i];return'ok'},
       deleteEvidence:u=>{dev.evidencia.delete(decodeURIComponent(u.replace(NATIVO,'')));return'ok'},
       takePhoto:()=>{const n=++dev.n,nombre='evidence_'+(1700000000000+n)+'.jpg',b=foto(n);dev.evidencia.set(nombre,b);app.lastPhoto=w.onEvidenceCaptured(JSON.stringify({uri:NATIVO+nombre,dataUrl:'data:image/jpeg;base64,'+b.toString('base64'),name:'f',createdAt:1}));return'ok'}
     };
     if(!o.viejo)Object.assign(p,{
-      appInfo:()=>JSON.stringify({version:o.version||'1.4.0',codigo:10400,...(o.otra?{otra:o.otra}:{})}),
+      appInfo:()=>JSON.stringify({version:o.version||'1.5.0',codigo:10500,...(o.otra?{otra:o.otra}:{})}),
       backupBegin:n=>{if(dev.sinDescargas)return'error';sale={n,t:[]};return'ok'},
       backupAppend:t=>{if(!sale)return'error';if(/[^\x00-\x7f]/.test(t))throw new Error('no ASCII');sale.t.push(t);if(sale.t.join('').length+dev.usado>dev.espacio){sale=null;return'error'}return'ok'},
       backupFinish:()=>{if(!sale)return'error';const b=Buffer.from(sale.t.join(''),'utf8');const s=sale;sale=null;return guardar(s.n,b)?'ok:'+b.length:'error'},backupCancel:()=>{sale=null;return'ok'},
@@ -69,7 +80,7 @@ async function boot(dev,o={}){
     w.ChiaplastNative=Object.fromEntries(Object.entries(p).map(([k,f])=>[k,nat(f)]));w.ChiaplastNative.pickPhoto=w.ChiaplastNative.takePhoto;
   }
   w.__recargar=()=>{app.recargas++};
-  for(const s of srcs){if(!fs.existsSync(root+s))continue;const e=w.document.createElement('script');e.textContent=fs.readFileSync(root+s,'utf8').replace(/location\.reload\(\)/g,'window.__recargar()').replace('setTimeout(r,1500)','setTimeout(r,10)');w.document.body.appendChild(e)}
+  for(const s of srcs){if(!fs.existsSync(root+s))continue;const e=w.document.createElement('script');e.textContent=fs.readFileSync(o.final&&s==='js/nube-config.js'?FINAL:root+s,'utf8').replace(/location\.reload\(\)/g,'window.__recargar()').replace('setTimeout(r,1500)','setTimeout(r,10)');w.document.body.appendChild(e)}
   w.eval('(()=>{const t=toast;toast=m=>{window.__toast(m);t(m)}})()'.replace('toast=m','window.toast=m'));w.__toast=m=>log.toasts.push(m);
   app.ev=s=>w.eval(s);app.$=id=>w.document.getElementById(id);
   app.scr=()=>w.document.querySelector('.screen.active').id;

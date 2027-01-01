@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo la versión de prueba: puede hablar por http con la nube simulada de este mismo equipo (pruebas/nube-simulada.mjs). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/red_de_prueba" />
+</manifest>

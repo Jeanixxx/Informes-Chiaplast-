@@ -2,7 +2,7 @@ name: Pruebas
 
 on:
   push:
-    branches: [etapa-1-respaldo-y-candados, etapa-2-detener-perdidas, etapa-3-punto-medio, etapa-4-registro-preventivo]
+    branches: [etapa-1-respaldo-y-candados, etapa-2-detener-perdidas, etapa-3-punto-medio, etapa-4-registro-preventivo, etapa-6-conectar]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +41,8 @@ jobs:
       - run: node pruebas/ejemplo.cjs
       - run: node pruebas/etapa4.test.cjs
       - run: node pruebas/etapa4-doc.test.cjs
+      - run: node --check pruebas/emulador.mjs && node --check pruebas/fotos.mjs
+      - run: node pruebas/etapa6.test.cjs
 
   apk:
     runs-on: ubuntu-latest
@@ -72,6 +74,19 @@ jobs:
           "$TOOLS/aapt2" dump badging app/build/outputs/apk/release/app-release.apk | head -1
           "$TOOLS/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|application-label:"
           "$TOOLS/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+      # La dirección de la nube de trabajo va en la versión final y en ninguna otra parte.
+      - name: Revisar qué nube lleva cada versión
+        run: |
+          set -e
+          PROYECTO="$(grep -oE 'https://[a-z0-9]{20}' app/src/release/assets/www/js/nube-config.js | cut -c9-)"; test ${#PROYECTO} = 20
+          for v in debug release; do mkdir -p "$RUNNER_TEMP/apk-$v"; unzip -q "app/build/outputs/apk/$v/app-$v.apk" -d "$RUNNER_TEMP/apk-$v"; done
+          if grep -rqa "$PROYECTO" "$RUNNER_TEMP/apk-debug"; then echo "::error::La versión de prueba trae la nube de trabajo"; exit 1; fi
+          cmp app/src/release/assets/www/js/nube-config.js "$RUNNER_TEMP/apk-release/assets/www/js/nube-config.js"
+          cmp www/js/nube-config.js "$RUNNER_TEMP/apk-debug/assets/www/js/nube-config.js"
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          # Por http, solo la de prueba y solo a localhost
+          if "$TOOLS/aapt2" dump xmltree --file AndroidManifest.xml app/build/outputs/apk/release/app-release.apk | grep -q networkSecurityConfig; then echo "::error::La final trae la regla de red de prueba"; exit 1; fi
+          "$TOOLS/aapt2" dump xmltree --file AndroidManifest.xml app/build/outputs/apk/debug/app-debug.apk | grep -q networkSecurityConfig
 
   # Android simulado: instala la app de hoy, la rescata, restaura, corta el proceso a la mitad y actualiza encima.
   emulador:
@@ -80,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [respaldo, cable]
+        parte: [respaldo, cable, nube]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +124,7 @@ jobs:
           export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
           keytool -genkeypair -keystore "$ANDROID_KEYSTORE_PATH" -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 18250 -alias informes -dname "CN=Informes Chiaplast" -storepass "$ANDROID_KEYSTORE_PASSWORD"
           gradle --no-daemon -q assembleRelease && cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/final.apk"
-          sed -i 's/val appVersion = "1.4.0"/val appVersion = "1.4.1"/' app/build.gradle.kts
+          sed -i 's/val appVersion = "1.5.0"/val appVersion = "1.5.1"/' app/build.gradle.kts && grep -q 'appVersion = "1.5.1"' app/build.gradle.kts
           gradle --no-daemon -q assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk/siguiente.apk"
           git checkout app/build.gradle.kts
           ls -l "$RUNNER_TEMP/apk"
@@ -146,5 +161,6 @@ jobs:
             /tmp/final.png
             /tmp/herramientas.png
             /tmp/mezcla.json
+            /tmp/nube.png
           if-no-files-found: ignore
           retention-days: 7

@@ -17,6 +17,7 @@ import android.content.Intent
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.print.PrintAttributes
@@ -82,6 +83,10 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
                 assetLoader.shouldInterceptRequest(request.url)
 
+            /* Ahora que hay internet: aquí dentro solo se abre la app. Cualquier otra dirección, también en un marco, se ignora. */
+            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+                !request.url.toString().startsWith(APP_ASSETS)
+
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 handleNotificationIntent(intent)
@@ -105,7 +110,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         webView.addJavascriptInterface(ChiaplastBridge(this), "ChiaplastNative")
-        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+        webView.loadUrl(APP_ASSETS + "www/index.html")
         requestNotificationPermissionIfNeeded()
     }
 
@@ -370,6 +375,16 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) { "error" }
         }
 
+        /** Abre en el navegador el enlace firmado de la versión nueva. Solo de un proyecto de Supabase, por https. */
+        @JavascriptInterface fun openDownload(url: String): String {
+            if (!DOWNLOAD_URL.matches(url)) return "error"
+            return try {
+                val view = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                applicationContext.startActivity(view)
+                "ok"
+            } catch (_: Exception) { "error" }
+        }
+
         @JavascriptInterface fun shareReport(fileName: String, mime: String, base64: String): String {
             return try {
                 val dir = File(cacheDir, "share_reports")
@@ -397,8 +412,13 @@ class MainActivity : AppCompatActivity() {
                 val printView = WebView(this@MainActivity)
                 printView.settings.javaScriptEnabled = false
                 printView.webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
-                        assetLoader.shouldInterceptRequest(request.url)
+                    /* Lo que se imprime lleva texto y fotos de la tablet: no pide nada de internet ni va a otra página. */
+                    override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): WebResourceResponse? {
+                        val local = assetLoader.shouldInterceptRequest(request.url)
+                        val web = request.url.scheme == "http" || request.url.scheme == "https"
+                        return if (local == null && web) WebResourceResponse("text/plain", "utf-8", null) else local
+                    }
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) = true
                     override fun onPageFinished(view: WebView, url: String) {
                         super.onPageFinished(view, url)
                         try {
@@ -485,5 +505,10 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             runOnUiThread { webView.evaluateJavascript("window.toast && window.toast('No se pudo preparar la fotografía seleccionada')", null) }
         }
+    }
+
+    private companion object {
+        const val APP_ASSETS = "https://appassets.androidplatform.net/assets/"
+        val DOWNLOAD_URL = Regex("^https://[a-z0-9]{20}\\.supabase\\.co/storage/v1/object/sign/[A-Za-z0-9._~/?=&%+-]+$")
     }
 }
