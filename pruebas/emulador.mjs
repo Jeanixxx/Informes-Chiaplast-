@@ -157,10 +157,12 @@ async function parteNube() {
     info('no se encontró la notificación en la pantalla: se manda su intent'); intenta('shell', 'cmd', 'statusbar', 'collapse');
     adb('shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-n', P + '/' + T + '.MainActivity', '--es', 'open_reminder_id', id);
   };
+  /* Se cuenta antes de ponerlos: la app puede pedir la lista sola en cualquier momento. */
+  const habia = alarmas(P);
   const cuando = await dentroDe(150000), toca = Date.now() + cuando.faltan;
   const puesto = { id: 'pc-1', title: TITULO, machine: 'BK-1', machineLabel: 'CAM · BK-1', date: cuando.fecha, time: cuando.hora, owner: 'Técnico 1', details: '', done: false, createdAt: new Date().toISOString() }, fila = nube.poner('recordatorio', puesto); nube.poner('recordatorio', { ...puesto, id: 'pc-3', title: TOCAR });
   nube.poner('tarea', { id: 'pc-2', title: 'Tarea de la computadora', machine: '', machineLabel: 'General', due: await p.ev('fechaLocal(Date.now()+2*864e5)'), owner: '', details: '', status: 'todo', createdAt: new Date().toISOString() });
-  const habia = alarmas(P); await p.ev("root('menu')"); await p.ev('Envios.ahora()');
+  await p.ev("root('menu')"); await p.ev('Envios.ahora()');
   ok(await p.ev(`loadReminders().some(r=>r.text==='${TITULO}')`) && await hasta(async () => alarmas(P) >= habia + 3, 15), 'los dos recordatorios y la tarea llegan y quedan programados en Android: ' + alarmas(P) + ' alarmas');
   ok([...nube.tablets.values()][0].pendientes_en, 'la nube sabe que la tablet ya los pidió');
   await espera(4000); ok(!avisos().includes(TITULO), 'todavía no suena'); await cerrarComoAndroid();
