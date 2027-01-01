@@ -2,7 +2,7 @@ name: Pruebas
 
 on:
   push:
-    branches: [etapa-1-respaldo-y-candados, etapa-2-detener-perdidas]
+    branches: [etapa-1-respaldo-y-candados, etapa-2-detener-perdidas, etapa-3-punto-medio]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +21,7 @@ jobs:
       - run: node herramientas/arma-rescate.cjs --revisar
       - run: node pruebas/respaldo.test.cjs
       - run: node pruebas/etapa2.test.cjs
+      - run: node pruebas/etapa3.test.cjs
 
   apk:
     runs-on: ubuntu-latest
@@ -89,7 +90,7 @@ jobs:
           export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
           keytool -genkeypair -keystore "$ANDROID_KEYSTORE_PATH" -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 18250 -alias informes -dname "CN=Informes Chiaplast" -storepass "$ANDROID_KEYSTORE_PASSWORD"
           gradle --no-daemon -q assembleRelease && cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/final.apk"
-          sed -i 's/val appVersion = "1.2.0"/val appVersion = "1.2.1"/' app/build.gradle.kts
+          sed -i 's/val appVersion = "1.3.0"/val appVersion = "1.3.1"/' app/build.gradle.kts
           gradle --no-daemon -q assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk/siguiente.apk"
           git checkout app/build.gradle.kts
           ls -l "$RUNNER_TEMP/apk"

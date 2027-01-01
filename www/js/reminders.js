@@ -44,7 +44,7 @@ function addReminder(event){
   const taskId=$('reminderTaskId').value.trim(),requestedId=$('reminderId').value;
   const items=loadReminders(),previous=items.find(r=>r.id===requestedId||(taskId&&r.taskId===taskId));
   const id=previous?previous.id:Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-  const item={id,text,date,time,due:due.toISOString(),machine:$('reminderMachine').value.trim(),taskId:taskId||(previous&&previous.taskId)||'',status:'pending',notified:false,updatedAt:Date.now(),createdAt:previous&&previous.createdAt||Date.now()};
+  const item={id,text,date,time,due:due.toISOString(),machine:$('reminderMachine').value.trim(),maquinaId:maquinaId('',$('reminderMachine').value),taskId:taskId||(previous&&previous.taskId)||'',status:'pending',notified:false,updatedAt:Date.now(),createdAt:previous&&previous.createdAt||Date.now()};
   const index=items.findIndex(r=>r.id===id);if(index>=0)items[index]=item;else items.push(item);
   saveReminders(items);
   if(item.taskId){const tasks=loadKanban(),task=tasks.find(t=>t.id===item.taskId);if(task){task.reminderId=id;if(!task.due)task.due=date;saveKanban(tasks)}}

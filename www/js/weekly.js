@@ -3,7 +3,8 @@
    a un día arrastrando (Pointer Events: mouse, tacto y lápiz) o tocando la tarjeta y luego «+ Agregar aquí».
    Las tarjetas ya puestas en un día se mueven a otro día de la misma semana igual: arrastrando o con
    toque + «Mover aquí». Un solo estado (Weekly) y un solo render: el CSS decide la distribución.
-   Guardado: { 'AAAA-MM-DD': [{code, name}] } en KEYS.weeklyCalendar. La identidad es área + nombre. */
+   Guardado: { 'AAAA-MM-DD': [{code, name, maquinaId}] } en KEYS.weeklyCalendar; un grupo lleva maquinaIds.
+   La identidad es área + nombre. */
 const WK_MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const WK_MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const WK_DIA=['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB'];
@@ -16,6 +17,7 @@ const wkKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const wkAddDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const wkMondayOf=d=>wkAddDays(new Date(d.getFullYear(),d.getMonth(),d.getDate()),-((d.getDay()+6)%7));
 const wkSame=(a,b)=>!!a&&!!b&&a.code===b.code&&a.name===b.name;
+const wkMarca=m=>({code:m.code,name:m.name,...marcaMaquina(m.code,m.name)});
 const wkLabel=code=>MACHINE_DB[code]?MACHINE_DB[code].label:String(code||'');
 const wkIcon=d=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"></path></svg>';
 
@@ -26,7 +28,7 @@ function wkLoad(){
     if(v&&typeof v==='object'&&!Array.isArray(v))Object.keys(v).forEach(day=>{
       if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Array.isArray(v[day]))return;
       const list=[];
-      v[day].forEach(m=>{if(m&&typeof m.code==='string'&&typeof m.name==='string'&&!list.some(x=>wkSame(x,m)))list.push({code:m.code,name:m.name})});
+      v[day].forEach(m=>{if(m&&typeof m.code==='string'&&typeof m.name==='string'&&!list.some(x=>wkSame(x,m)))list.push(wkMarca(m))});
       if(list.length)out[day]=list;
     });
   }catch(e){}
@@ -42,7 +44,7 @@ function wkSave(){
 function wkAdd(day,m){
   const data=wkData(),list=data[day]||[];
   if(list.some(x=>wkSame(x,m))){Weekly.sel=null;wkNotice(m.name+' ya está programada el '+wkDayName(day),{icon:'warn'});renderWeekly();return false}
-  data[day]=list.concat([{code:m.code,name:m.name}]);
+  data[day]=list.concat([wkMarca(m)]);
   Weekly.sel=null;wkSave();buzz(10);renderWeekly();return true;
 }
 const wkClone=d=>JSON.parse(JSON.stringify(d));
@@ -71,7 +73,7 @@ function wkMove(from,to,m){
   if((data[to]||[]).some(x=>wkSame(x,m))){wkNotice(m.name+' ya está programada el '+wkDayName(to),{icon:'warn'});renderWeekly();return false}
   const prev=wkClone(data),next=wkClone(data),left=next[from].filter(x=>!wkSame(x,m));
   if(left.length)next[from]=left;else delete next[from];
-  next[to]=(next[to]||[]).concat([{code:m.code,name:m.name}]);
+  next[to]=(next[to]||[]).concat([wkMarca(m)]);
   const ok=wkCommit(next);
   if(ok)wkNotice(m.name+' movida al '+wkDayName(to),{undo:prev,done:m.name+' regresó al '+wkDayName(from)});
   renderWeekly();return ok;
@@ -212,7 +214,7 @@ function renderWeekly(){
 }
 
 /* ===== PDF del calendario: "semana por área" (A4 horizontal, colores originales de los PDF) =====
-   Una hoja por semana: filas = áreas (CAM, IMP, DIM, BSL, EXT1, EXT2), columnas = lunes a domingo, y
+   Una hoja por semana: filas = áreas (CAM, IMP, DIM, BSL, Extrusión 1, Extrusión 2), columnas = lunes a domingo, y
    cada máquina en un chip con casilla para marcar al terminar. Medidas en pt desde arriba a la izquierda. */
 const WK_PDF={W:842,H:595,X0:33,X1:809,navy:'#172B3A',green:'#23875A',greenText:'#176B45',gray:'#526574',light:'#D1DBE3',
   chipLine:'#CCD9E3',inner:'#E3EAF0',head:'#EBF0F5',areaBg:'#F4F7FA',rowBg:['#FFFFFF','#FAFBFD'],
@@ -340,7 +342,8 @@ function wkBuildAreaPdf(scope){
     c.text(P.W/2,(P.tableTop+P.tableBottom)/2+4,'Sin máquinas programadas en '+monthName.toLowerCase()+' de '+year,12,false,P.gray,'center');
   });
   const pages=sheets.map((draw,i)=>{const c=pdfCanvas(P.H);draw(c);wkPdfFooter(c,i+1,sheets.length,generated);return {ops:c.ops}});
-  return pdfAssemble(pages,P.W,P.H,title,[]);
+  const data=wkData(),ids=weeks.flatMap(m=>[0,1,2,3,4,5,6].flatMap(i=>(data[wkKey(wkAddDays(m,i))]||[]).flatMap(maquinasDe)));
+  return pdfAssemble(pages,P.W,P.H,title,[],[...new Set(ids)]);
 }
 async function wkGeneratePdf(){
   const scope=Weekly.pdfScope,mon=Weekly.monday;

@@ -9,3 +9,6 @@ Antes_de_restaurar_*.json
 build/
 local.properties
 node_modules/
+
+# El acomodo de la planta es información de la empresa
+www/js/plano-datos.js

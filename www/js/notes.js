@@ -87,7 +87,7 @@ function removeDraftPhoto(index){notePhotosDraft.splice(index,1);renderPhotoPrev
 async function saveNote(){
   const title=$('noteTitle').value.trim(),text=$('noteText').value.trim();
   if(!title&&!text){toast('Escribe un título o una nota antes de guardar.');return}
-  const now=Date.now(),note={id:now.toString(36)+Math.random().toString(36).slice(2,7),title:title||'Nota sin título',text,area:$('noteArea').value||'General',machine:$('noteMachine').value.trim(),created:now,expires:now+30*24*60*60*1000,photos:notePhotosDraft.slice()};
+  const now=Date.now(),note={id:now.toString(36)+Math.random().toString(36).slice(2,7),title:title||'Nota sin título',text,area:$('noteArea').value||'General',machine:$('noteMachine').value.trim(),maquinaId:maquinaId($('noteArea').value,$('noteMachine').value),created:now,expires:now+30*24*60*60*1000,photos:notePhotosDraft.slice()};
   try{
     await purgeExpiredNotes();await notesPut(note);
     $('noteTitle').value='';$('noteText').value='';$('noteMachine').value='';$('notePhotos').value='';notePhotosDraft=[];renderPhotoPreview();await renderNotes();

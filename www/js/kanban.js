@@ -8,13 +8,13 @@ function crearSeguimiento(fallas,folio){
   const details=['Folio '+folio,'En falla: '+fallas.join(', '),$('obs').value.trim()].filter(Boolean).join('\n');
   const ya=tasks.find(t=>t.origen===origen&&(t.status||'todo')!=='done');
   if(ya)ya.details=details;
-  else tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title:'Seguimiento · '+machine,area:[Runtime.area,machine&&machine!==Runtime.area?machine:''].filter(Boolean).join(' · '),due:'',details,status:'todo',created:Date.now(),origen});
+  else tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title:'Seguimiento · '+machine,area:[Runtime.area,machine&&machine!==Runtime.area?machine:''].filter(Boolean).join(' · '),maquinaId:maquinaId(Runtime.code,Runtime.machine),due:'',details,status:'todo',created:Date.now(),origen});
   if(saveKanban(tasks))toast(ya?'La tarea de seguimiento quedó al día.':'Tarea creada en el tablero Kanban.');
   else alert('No se guardó la tarea de seguimiento de '+machine+'. El dispositivo está lleno.\n\nAnótela antes de salir:\n'+details);
 }
 function addKanbanTask(){
   const title=$('kanbanTitle').value.trim();if(!title){toast('Escribe el nombre de la tarea.');$('kanbanTitle').focus();return}
-  const tasks=loadKanban();tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title,area:$('kanbanArea').value.trim(),due:$('kanbanDue').value,details:$('kanbanDetails').value.trim(),status:'todo',created:Date.now()});
+  const tasks=loadKanban();tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title,area:$('kanbanArea').value.trim(),maquinaId:maquinaId('',$('kanbanArea').value),due:$('kanbanDue').value,details:$('kanbanDetails').value.trim(),status:'todo',created:Date.now()});
   saveKanban(tasks);$('kanbanTitle').value='';$('kanbanArea').value='';$('kanbanDue').value='';$('kanbanDetails').value='';renderKanban();toast('Tarea agregada al tablero.');
 }
 function moveKanbanTask(id,status){

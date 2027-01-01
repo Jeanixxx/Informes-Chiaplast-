@@ -1,0 +1,67 @@
+/* Plano de la planta. La primera parte acompaña a plano.js y es la misma en las dos apps. */
+.plano{--plano-aten:#8a5200;display:flex;flex-direction:column;gap:10px;min-width:0;color:var(--ink)}
+.plano-barra{display:flex;align-items:center;gap:8px}
+.plano-areas{display:flex;gap:6px;flex:1 1 0;min-width:0;overflow-x:auto;padding:3px}
+.plano-areas button,.plano-zoom button{flex:none;min-height:44px;min-width:44px;padding:0 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}
+.plano-areas button[aria-pressed=true]{background:var(--focus);border-color:var(--focus);color:var(--surface)}
+.plano-zoom{display:flex;gap:6px;flex:none}
+.plano-zoom button{font-size:22px;line-height:1}
+.plano-zoom button:disabled{opacity:.45;cursor:default}
+.plano-marco{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:12px;background:var(--surface);overscroll-behavior:contain}
+.plano svg{display:block;margin:0 auto;font-weight:700}
+.plano text{fill:var(--ink);pointer-events:none}
+.plano .plano-tenue{fill:var(--muted);font-weight:500}
+.plano-paso{fill:var(--muted);opacity:.12}
+.plano-espacio{fill:none;stroke:var(--muted);stroke-opacity:.45;stroke-width:1}
+.plano-maq{fill:var(--surface);stroke:var(--muted);stroke-width:1.3}
+.plano-maq.bien{fill:var(--ok);stroke:var(--surface)}
+.plano-maq.aten{fill:var(--plano-aten);stroke:var(--surface)}
+.plano-maq.falla{fill:var(--err);stroke:var(--surface)}
+.plano-maq.plano-duda{stroke:var(--ink);stroke-dasharray:4 3}
+.plano .plano-nombre.bien,.plano .plano-nombre.aten,.plano .plano-nombre.falla{fill:var(--surface)}
+.plano-esquina{fill:var(--surface);opacity:.85}
+.plano-toque{fill:transparent}
+.plano [role=button]{cursor:pointer}
+.plano-zona rect{fill:transparent;stroke:var(--muted);stroke-width:2}
+.plano-zona tspan{fill:var(--muted);font-weight:500}
+.plano button:focus-visible,.plano-hoja:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.plano [role=button]:focus{outline:none}
+.plano [role=button]:focus-visible .plano-maq,.plano-zona:focus-visible rect{stroke:var(--focus);stroke-width:4;stroke-dasharray:none}
+.plano-aviso{margin:0;font-size:15px;line-height:1.45}
+.plano-aviso:empty{display:none}
+.plano-pie{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+.plano-sueltas{display:flex;flex-direction:column;gap:6px;font-size:15px}
+.plano-sueltas>div{display:flex;flex-wrap:wrap;gap:8px}
+.plano-suelta{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:48px;padding:4px 14px;border:1px dashed var(--muted);border-radius:10px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}
+.plano-suelta small{color:var(--muted);font-size:13px;font-weight:500}
+.plano-suelta.bien{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.plano-suelta.aten{background:var(--plano-aten);border-color:var(--plano-aten);color:var(--surface)}
+.plano-suelta.falla{background:var(--err);border-color:var(--err);color:var(--surface)}
+.plano-suelta:is(.bien,.aten,.falla) small{color:inherit}
+@media(prefers-color-scheme:dark){.plano{--plano-aten:#f0b95a}}
+[data-theme=dark] .plano{--plano-aten:#f0b95a}
+[data-theme=light] .plano{--plano-aten:#8a5200}
+@media(forced-colors:active){.plano-maq{fill:Canvas;stroke:CanvasText}.plano-maq.bien{fill:Highlight}.plano .plano-nombre.bien{fill:HighlightText}}
+
+/* Pantalla de Informes: leyenda y hoja de la máquina (planta.js). */
+.plano-leyenda{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:15px}
+.plano-leyenda i{width:18px;height:14px;border:1.5px solid var(--ok);border-radius:3px;background:var(--ok)}
+.plano-leyenda .plano-falta{margin-left:12px;border-color:var(--muted);background:var(--surface)}
+.plano-tapa{position:absolute;z-index:20;inset:0;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
+.plano-tapa[hidden]{display:none}
+.plano-hoja{width:100%;max-width:560px;max-height:100%;overflow-y:auto;padding:18px 20px calc(20px + var(--sb,0px));border-radius:16px 16px 0 0;background:var(--surface);color:var(--ink)}
+.plano-hoja-alto{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
+.plano-hoja .iconbtn{border-color:var(--line);background:var(--chip);color:var(--ink)}
+.plano-hoja h2{margin:0;font-size:24px}
+.plano-hoja p{margin:2px 0 0;color:var(--muted);font-size:16px}
+.plano-dato{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line);font-size:16px}
+.plano-dato span{color:var(--muted)}
+.plano-dato b{text-align:right;overflow-wrap:anywhere}
+.plano-dato small{display:block;color:var(--muted);font-size:14px;font-weight:500}
+.plano-acciones{display:flex;gap:10px;margin-top:12px}
+.plano-acciones .btn{flex:1;min-height:52px}
+
+/* «Extrusión 1» ocupa más que «EXT1»: que quepa en un renglón en el avance del tablero y en las pestañas del calendario. */
+.pm-row{grid-template-columns:84px minmax(0,1fr) 84px}
+#weeklyCalendar.wk-amplio .wk-tab{gap:3px;font-size:12.5px}
+[data-plano][hidden]{display:none!important}

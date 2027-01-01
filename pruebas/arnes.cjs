@@ -58,7 +58,7 @@ async function boot(dev,o={}){
       takePhoto:()=>{const n=++dev.n,nombre='evidence_'+(1700000000000+n)+'.jpg',b=foto(n);dev.evidencia.set(nombre,b);app.lastPhoto=w.onEvidenceCaptured(JSON.stringify({uri:NATIVO+nombre,dataUrl:'data:image/jpeg;base64,'+b.toString('base64'),name:'f',createdAt:1}));return'ok'}
     };
     if(!o.viejo)Object.assign(p,{
-      appInfo:()=>JSON.stringify({version:o.version||'1.2.0',codigo:10200,...(o.otra?{otra:o.otra}:{})}),
+      appInfo:()=>JSON.stringify({version:o.version||'1.3.0',codigo:10300,...(o.otra?{otra:o.otra}:{})}),
       backupBegin:n=>{if(dev.sinDescargas)return'error';sale={n,t:[]};return'ok'},
       backupAppend:t=>{if(!sale)return'error';if(/[^\x00-\x7f]/.test(t))throw new Error('no ASCII');sale.t.push(t);if(sale.t.join('').length+dev.usado>dev.espacio){sale=null;return'error'}return'ok'},
       backupFinish:()=>{if(!sale)return'error';const b=Buffer.from(sale.t.join(''),'utf8');const s=sale;sale=null;return guardar(s.n,b)?'ok:'+b.length:'error'},backupCancel:()=>{sale=null;return'ok'},
@@ -68,7 +68,7 @@ async function boot(dev,o={}){
     w.ChiaplastNative=Object.fromEntries(Object.entries(p).map(([k,f])=>[k,nat(f)]));w.ChiaplastNative.pickPhoto=w.ChiaplastNative.takePhoto;
   }
   w.__recargar=()=>{app.recargas++};
-  for(const s of srcs){const e=w.document.createElement('script');e.textContent=fs.readFileSync(root+s,'utf8').replace(/location\.reload\(\)/g,'window.__recargar()').replace('setTimeout(r,1500)','setTimeout(r,10)');w.document.body.appendChild(e)}
+  for(const s of srcs){if(!fs.existsSync(root+s))continue;const e=w.document.createElement('script');e.textContent=fs.readFileSync(root+s,'utf8').replace(/location\.reload\(\)/g,'window.__recargar()').replace('setTimeout(r,1500)','setTimeout(r,10)');w.document.body.appendChild(e)}
   w.eval('(()=>{const t=toast;toast=m=>{window.__toast(m);t(m)}})()'.replace('toast=m','window.toast=m'));w.__toast=m=>log.toasts.push(m);
   app.ev=s=>w.eval(s);app.$=id=>w.document.getElementById(id);
   app.scr=()=>w.document.querySelector('.screen.active').id;

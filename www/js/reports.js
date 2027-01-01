@@ -127,8 +127,9 @@ function batchExcelRows(folio){
   return rows;
 }
 
-/* ===== Excel con formato ===== */
-function buildXlsx(rows,photoRows=[]){
+/* ===== Excel con formato =====
+   ids: máquinas del reporte (maquinaId). Van en las palabras clave del archivo, en Excel y en PDF; no se ven en la hoja. */
+function buildXlsx(rows,photoRows=[],ids=[]){
   const x=v=>String(v==null?'':v).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   const out=[],merges=[];let r=0;
   const c=(col,txt,s)=>'<c r="'+col+r+'" s="'+s+'" t="inlineStr"><is><t xml:space="preserve">'+x(txt)+'</t></is></c>';
@@ -177,15 +178,16 @@ function buildXlsx(rows,photoRows=[]){
     +'<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>'
     +'<printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.7" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>'
     +'<headerFooter><oddFooter>&amp;LChiaplast · Mantenimiento&amp;RPágina &amp;P de &amp;N</oddFooter></headerFooter>' +(photoRows.length?'<drawing r:id="rId1"/>':'')+'</worksheet>';
-  const contentTypes=H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+(photoRows.length?'<Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>':'')+'</Types>';
+  const contentTypes=H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+(photoRows.length?'<Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>':'')+(ids.length?'<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>':'')+'</Types>';
   const files=[
     ['[Content_Types].xml',contentTypes],
-    ['_rels/.rels',H+'<Relationships xmlns="'+P+'"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['_rels/.rels',H+'<Relationships xmlns="'+P+'"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="xl/workbook.xml"/>'+(ids.length?'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>':'')+'</Relationships>'],
     ['xl/workbook.xml',H+'<workbook xmlns="'+M+'" xmlns:r="'+R+'"><sheets><sheet name="Reporte" sheetId="1" r:id="rId1"/></sheets></workbook>'],
     ['xl/_rels/workbook.xml.rels',H+'<Relationships xmlns="'+P+'"><Relationship Id="rId1" Type="'+R+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+R+'/styles" Target="styles.xml"/></Relationships>'],
     ['xl/styles.xml',styles],
     ['xl/worksheets/sheet1.xml',sheet]
   ];
+  if(ids.length)files.push(['docProps/core.xml',H+'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"><cp:keywords>'+x(ids.join('; '))+'</cp:keywords></cp:coreProperties>']);
   if(photoRows.length){
     files.push(['xl/worksheets/_rels/sheet1.xml.rels',H+'<Relationships xmlns="'+P+'"><Relationship Id="rId1" Type="'+R+'/drawing" Target="../drawings/drawing1.xml"/></Relationships>']);
     const drawingNs='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',aNs='http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -257,12 +259,12 @@ function pdfCanvas(H){
 /* Arma el archivo PDF: catálogo, fuentes, info, una página + contenido por hoja y objetos extra
    (imágenes) al final. pages: [{ops, xo:['/Img1 12 0 R', …]}]. El primer objeto extra recibe el id
    5 + 2·páginas + 1. */
-function pdfAssemble(pages,W,H,title,extra){
+function pdfAssemble(pages,W,H,title,extra,ids){
   const objs=[];const add=s=>{objs.push(s);return objs.length};
   add('<< /Type /Catalog /Pages 2 0 R >>');add('PAGES');
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-  const info=add('<< /Title ('+pdfEnc(title+' - Chiaplast')+') /Author (Chiaplast Mantenimiento) /Creator (Aplicacion de Mantenimiento Chiaplast) >>');
+  const info=add('<< /Title ('+pdfEnc(title+' - Chiaplast')+') /Author (Chiaplast Mantenimiento) /Creator (Aplicacion de Mantenimiento Chiaplast)'+(ids&&ids.length?' /Keywords ('+pdfEnc(ids.join('; '))+')':'')+' >>');
   const refs=[];
   pages.forEach(p=>{
     const pid=objs.length+1,cid=pid+1,xo=p.xo||[];refs.push(pid+' 0 R');
@@ -369,7 +371,7 @@ function buildPdf(rows,sig,opts){
   if(sigCcmId)extra.push(sigObj(sig.ccm));
   if(sigRespId)extra.push(sigObj(sig.responsable));
   if(sigProductionId)extra.push(sigObj(sig.production));
-  return pdfAssemble(pageObjs,W,H,docTitle,extra);
+  return pdfAssemble(pageObjs,W,H,docTitle,extra,opts&&opts.ids);
 }
 function selectedExport(name){
   const active=document.querySelector('.screen.active');
@@ -391,13 +393,13 @@ async function resolveReportEvidence(rows){
  }
  return out;
 }
-async function generateExports(rows,baseName,choice,sig){
+async function generateExports(rows,baseName,choice,sig,ids=[]){
   LastExports.length=0;
   const formats=choice==='both'?['excel','pdf']:[choice],results=[];
   for(const format of formats){
     const isPdf=format==='pdf',name=baseName+(isPdf?'.pdf':'.xlsx');
     const exportRows=isPdf?rows:rows.filter(r=>r[2]!==5);
-    const blob=isPdf?buildPdf(exportRows,sig):buildXlsx(exportRows,rows.filter(r=>r[2]===5&&typeof r[1]==='string'&&r[1].startsWith('data:image/jpeg;base64,')));
+    const blob=isPdf?buildPdf(exportRows,sig,{ids}):buildXlsx(exportRows,rows.filter(r=>r[2]===5&&typeof r[1]==='string'&&r[1].startsWith('data:image/jpeg;base64,')),ids);
     const mode=await exportReport(blob,name,isPdf?PDF_MIME:XLSX_MIME);
     results.push({name,format,mode});
   }
@@ -415,9 +417,9 @@ async function send(){
     currentReportFolio=currentFolio();const baseName=fileName();
     const resolvedRows=await resolveReportEvidence(Runtime.rows.slice(1));
     const exportRows=singleReportDoc(resolvedRows,[]);
-    const results=await generateExports(exportRows,baseName,selectedExport('exportChoice'),isDaily()?null:{ccm:Signatures.ccm,responsable:Signatures.responsable,production:Signatures.production});
+    const results=await generateExports(exportRows,baseName,selectedExport('exportChoice'),isDaily()?null:{ccm:Signatures.ccm,responsable:Signatures.responsable,production:Signatures.production},maquinasDe({code:Runtime.code,machine:Runtime.machine}));
     showDone(results,'Reporte generado');
-    addRecent({id:currentReportFolio,folio:currentReportFolio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:Runtime.area,m:Runtime.machine||'',w:fmtD($('d').value)+' '+$('t').value,k:Runtime.checkType,rows:exportRows});
+    addRecent({id:currentReportFolio,folio:currentReportFolio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:Runtime.area,m:Runtime.machine||'',maquinaId:maquinaId(Runtime.code,Runtime.machine),w:fmtD($('d').value)+' '+$('t').value,k:Runtime.checkType,rows:exportRows});
     if(conTarea)crearSeguimiento(fallas,currentReportFolio);
     store.del(draftStorageKey());store.set(KEYS.preventiveDrafts,JSON.stringify(draftIndex().filter(x=>x.key!==draftStorageKey())));
     /* El reporte ya incrustó las fotos: se borra lo guardado para que el siguiente preventivo

@@ -56,8 +56,9 @@ function choosePreventiveMachine(machine,code){
   resetRuntime('preventive',{area:MACHINE_DB[code].area,code,machine});
   startCheck('preventive');
 }
+function prepararRecorrido(){DailyBatch.active=true;DailyBatch.reports=loadDailyBatch();DailyBatch.editIndex=-1}
 function beginDailyBatch(){
-  DailyBatch.active=true;DailyBatch.reports=loadDailyBatch();DailyBatch.editIndex=-1;
+  prepararRecorrido();
   renderDailyBatch();go('dailyArea');
 }
 function chooseDailyArea(area,code){
@@ -120,11 +121,12 @@ async function finishDailyBatch(skipConfirm=false){
   if(faltan.length&&!confirm('Sin terminar: '+faltan.join(', ')+'.\n\nLo que capturó ahí no va en este reporte. ¿Generarlo de todos modos?')){go('dailyArea');return}
   const b=$('finishBatchBtn');b.disabled=true;b.textContent='Generando…';
   try{
-    const folio=currentFolio(),areas=[...new Set(DailyBatch.reports.map(r=>cleanName(MACHINE_DB[r.code]?MACHINE_DB[r.code].label:r.area)))].join('-');
+    const folio=currentFolio(),areas=[...new Set(DailyBatch.reports.map(r=>cleanName(MACHINE_DB[r.code]?MACHINE_DB[r.code].board.zone:r.area)))].join('-');
     const baseName=['LOTE',areas,fechaLocal().replaceAll('-',''),folio].join('-');
-    const results=await generateExports(batchExcelRows(folio),baseName,selectedExport('batchExportChoice'));
+    const ids=[...new Set(DailyBatch.reports.flatMap(maquinasDe))];
+    const results=await generateExports(batchExcelRows(folio),baseName,selectedExport('batchExportChoice'),null,ids);
     showDone(results,'Reporte diario generado');
-    addRecent({id:folio,folio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:'Diario ('+DailyBatch.reports.length+' máquinas)',w:new Date().toLocaleDateString('es-MX'),k:'daily'});
+    addRecent({id:folio,folio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:'Diario ('+DailyBatch.reports.length+' máquinas)',maquinaIds:ids,w:new Date().toLocaleDateString('es-MX'),k:'daily'});
     DailyBatch.reports=[];DailyBatch.active=false;DailyBatch.editIndex=-1;if(Runtime.batchMode)Captura=null;saveDailyBatch();store.del(dailyBatchKey());Runtime.batchMode=false;
     history.replaceState({s:'done'},'');show('done');
   }catch(e){toast(e.message||'No se pudo generar el reporte.')}

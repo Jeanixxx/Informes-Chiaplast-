@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#172b3a">
 <title>Chiaplast | Mantenimiento</title>
 <link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/plano.css">
 </head>
 <body>
 <div class="app">
@@ -81,6 +82,7 @@
         <button type="button" class="cc-card" onclick="openSpecialWorks()"><span class="cc-card-top"><span class="cc-ico is-lime"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></span><span class="cc-status" id="specialWorkCount">0 pendientes</span></span><span class="cc-card-title">Trabajos especiales</span><span class="cc-card-desc">Órdenes pendientes y formatos de término</span></button>
         <button type="button" class="cc-card" onclick="openPreventiveDrafts()"><span class="cc-card-top"><span class="cc-ico is-blue"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9M12 7v5l3 3"/></svg></span><span class="cc-status" id="preventiveDraftCount">0 por liberar</span></span><span class="cc-card-title">Preventivos en curso</span><span class="cc-card-desc">Retomar o eliminar formatos guardados</span></button>
         <button type="button" class="cc-card" onclick="openWeeklyCalendar()"><span class="cc-card-top"><span class="cc-ico is-lime"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v15H4zM16 3v5M8 3v5M4 11h16"/></svg></span><span class="cc-status">Esta semana</span></span><span class="cc-card-title">Calendario semanal</span><span class="cc-card-desc">Programa qué máquinas se atienden cada día</span></button>
+        <button type="button" class="cc-card" data-plano onclick="openPlano()"><span class="cc-card-top"><span class="cc-ico is-blue"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM4 11h7M11 4v7M14 20v-7h6"/></svg></span><span class="cc-status">Toda la planta</span></span><span class="cc-card-title">Plano</span><span class="cc-card-desc">Elige una máquina en el dibujo de la planta</span></button>
       </div>
     </section>
     <section class="cc-panel" aria-labelledby="ccRecentTitle">
@@ -121,6 +123,7 @@
       <button class="area" onclick="choosePreventiveArea('IMP','IMP')"><b>IMP</b><span>IMP</span></button>
       <button class="area" onclick="choosePreventiveArea('DIM','DIM')"><b>DIM</b><span>DIM</span></button>
       <button class="area" onclick="choosePreventiveArea('BSL','BSL')"><b>BSL</b><span>BSL</span></button>
+      <button class="area wide" data-plano onclick="openPlano()"><b>Plano</b><span>Elegir en el dibujo</span></button>
     </div>
   </div>
 </section>
@@ -150,6 +153,7 @@
       <button class="area" onclick="chooseDailyArea('IMP','IMP')"><b>IMP</b><span>IMP</span></button>
       <button class="area" onclick="chooseDailyArea('DIM','DIM')"><b>DIM</b><span>DIM</span></button>
       <button class="area" onclick="chooseDailyArea('BSL','BSL')"><b>BSL</b><span>BSL</span></button>
+      <button class="area wide" data-plano onclick="openPlano()"><b>Plano</b><span>Elegir en el dibujo</span></button>
     </div>
   </div>
 </section>
@@ -473,6 +477,19 @@
   <div class="body wk-body"><div id="wkRoot"></div></div>
 </section>
 
+<!-- Plano de la planta (plano.js dibuja, planta.js pone los datos) -->
+<section id="plano" class="screen">
+  <header class="bar">
+    <button class="iconbtn" onclick="history.back()" aria-label="Atrás">‹</button>
+    <h1>Plano de la planta<small id="planoMes"></small></h1>
+  </header>
+  <div class="body" id="planoCuerpo">
+    <p class="plano-leyenda"><i aria-hidden="true"></i>Con preventivo este mes<i class="plano-falta" aria-hidden="true"></i>Pendiente</p>
+    <div id="planoDibujo"></div>
+  </div>
+  <div id="planoHoja" class="plano-tapa" hidden onclick="if(event.target===this)history.back()"><div class="plano-hoja" role="dialog" aria-labelledby="planoHojaNombre" tabindex="-1"></div></div>
+</section>
+
 <section id="preventiveCalendar" class="screen">
   <header class="bar">
     <button class="iconbtn" onclick="go('menu')" aria-label="Atrás">‹</button>
@@ -616,6 +633,7 @@
 <script src="js/utils.js"></script>
 <script src="js/store.js"></script>
 <script src="js/keys.js"></script>
+<script src="js/catalogo.js"></script>
 <script src="js/machines.js"></script>
 <script src="js/signatures.js"></script>
 <script src="js/kanban.js"></script>
@@ -630,6 +648,9 @@
 <script src="js/respaldo-nucleo.js"></script>
 <script src="js/respaldo.js"></script>
 <script src="js/weekly.js"></script>
+<script src="js/plano-datos.js"></script>
+<script src="js/plano.js"></script>
+<script src="js/planta.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

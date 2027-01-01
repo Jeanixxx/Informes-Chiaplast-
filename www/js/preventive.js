@@ -192,7 +192,7 @@ function addPreventiveOrder(event){
   const code=$('calendarArea').value,data=MACHINE_DB[code],machine=$('calendarMachine').value,title=$('calendarTitle').value.trim(),startDate=$('calendarStartDate').value;
   if(!data||!data.machines.includes(machine)||!title||!startDate){toast('Completa el trabajo, el área, la máquina y la fecha.');return}
   const week=$('calendarPeriod').value==='week';
-  const order={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title,area:data.area,code,machine,details:$('calendarDetails').value.trim(),period:week?'week':'day',startDate,endDate:week?addCalendarDays(startDate,6):startDate,status:'pending',createdAt:Date.now(),completedAt:null};
+  const order={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title,area:data.area,code,machine,maquinaId:maquinaId(code,machine),details:$('calendarDetails').value.trim(),period:week?'week':'day',startDate,endDate:week?addCalendarDays(startDate,6):startDate,status:'pending',createdAt:Date.now(),completedAt:null};
   const orders=loadPreventiveCalendar();orders.push(order);
   if(!savePreventiveCalendar(orders)){toast('No se pudo guardar la orden en este dispositivo.');return}
   $('calendarTitle').value='';$('calendarDetails').value='';
@@ -311,8 +311,8 @@ function pmResetMonth(){
 }
 async function pmExportCsv(){
   const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
-  const rows=[['Zona','Máquina','Preventivo','Fecha']];
-  PM_ITEMS.forEach(i=>{const r=PMBoard.data[i.id];rows.push([i.zone,i.name,r?'Hecho':'Pendiente',r?fmtD(r.d):''])});
+  const rows=[['Zona','Máquina','Preventivo','Fecha','maquinaId']],zona=Object.fromEntries(PM_LAYOUT.map(z=>[z.code,z.title]));
+  PM_ITEMS.forEach(i=>{const r=PMBoard.data[i.id];rows.push([zona[i.zone],i.name,r?'Hecho':'Pendiente',r?fmtD(r.d):'',i.id])});
   const blob=new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
   try{
     const mode=await exportReport(blob,'PREVENTIVO_'+PMBoard.month.replace('-','')+'.csv','text/csv');

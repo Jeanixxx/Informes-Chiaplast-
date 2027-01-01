@@ -42,7 +42,7 @@ function specialValues(key,keepEmpty=false){const values=[...document.querySelec
 function specialAddItem(key){const values=specialValues(key,true);values.push('');specialRenderItems(key,values)}
 function specialRemoveItem(key,index){const values=specialValues(key,true);values.splice(index,1);specialRenderItems(key,values.length?values:[''])}
 function specialReadForm(){
- return {id:$('specialId').value||'TE-'+Date.now().toString(36).toUpperCase(),area:$('specialArea').value,areaName:$('specialArea').selectedOptions[0]?.textContent||'',machine:$('specialMachine').value,activitiesToDo:specialValues('activitiesToDo'),activitiesDone:specialValues('activitiesDone'),urgent:specialValues('urgent'),parts:specialValues('parts'),notes:$('specialNotes').value.trim(),priority:$('specialPriority').value,start:$('specialStart').value,stop:$('specialStop').value,photos:{before:specialPhotos.before.slice(),after:specialPhotos.after.slice()},status:'pending',created:Date.now(),updated:Date.now(),createdBy:currentUser()||'—'} 
+ return {id:$('specialId').value||'TE-'+Date.now().toString(36).toUpperCase(),area:$('specialArea').value,areaName:$('specialArea').selectedOptions[0]?.textContent||'',machine:$('specialMachine').value,maquinaId:maquinaId($('specialArea').value,$('specialMachine').value),activitiesToDo:specialValues('activitiesToDo'),activitiesDone:specialValues('activitiesDone'),urgent:specialValues('urgent'),parts:specialValues('parts'),notes:$('specialNotes').value.trim(),priority:$('specialPriority').value,start:$('specialStart').value,stop:$('specialStop').value,photos:{before:specialPhotos.before.slice(),after:specialPhotos.after.slice()},status:'pending',created:Date.now(),updated:Date.now(),createdBy:currentUser()||'—'} 
 }
 function specialSaveDraftOnly(){const id=$('specialId').value;if(!id)return;const old=specialAll().find(x=>x.id===id);if(!old)return;const v=specialReadForm();v.id=id;v.created=old.created;v.status=old.status;const all=specialAll(),i=all.findIndex(x=>x.id===id);all[i]=v;specialPutAll(all)}
 function specialReset(){
@@ -81,7 +81,7 @@ async function specialExport(status,j){
  const rows=specialReportRows(j,status);
  const clean=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'').toUpperCase();
  const base=clean(j.machine||'MAQUINA')+'-'+clean(j.areaName||j.area||'AREA')+'-'+fechaLocal(j.created||undefined).replaceAll('-','')+'-'+(status==='done'?'TERMINO':'PENDIENTE');
- try{const results=await generateExports(rows,base,'both',null);toast('Formato '+(status==='done'?'de término':'de pendiente')+' generado en PDF y Excel.');return results}catch(e){toast(e?.message||'No se pudo exportar el formato.');return []}
+ try{const results=await generateExports(rows,base,'both',null,maquinasDe(j));toast('Formato '+(status==='done'?'de término':'de pendiente')+' generado en PDF y Excel.');return results}catch(e){toast(e?.message||'No se pudo exportar el formato.');return []}
 }
 async function specialComplete(){
  const id=$('specialId').value,all=specialAll(),i=all.findIndex(x=>x.id===id);
