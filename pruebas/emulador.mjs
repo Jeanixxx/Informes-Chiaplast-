@@ -59,9 +59,10 @@ async function conectar(url, pid) {
   const tocar = async sel => { const c = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`); await espera(400); await mandar('Input.synthesizeTapGesture', { x: Math.round(c[0]), y: Math.round(c[1]) }); };
   return { ev, tocar, avisos, lista, pid, cerrar: () => ws.close() };
 }
-/* La clave de la tablet y los avisos ya dados son de cada equipo: no viajan en el respaldo. */
+/* La clave de la tablet y los avisos ya dados son de cada equipo: no viajan en el respaldo. El índice de preventivos nace
+   solo al abrir esta versión con folios anteriores. */
 const distinto = (a, b) => { const x = JSON.parse(a), y = JSON.parse(b), r = []; const ver = (m, n, q) => { for (const k of new Set([...Object.keys(m || {}), ...Object.keys(n || {})])) if (JSON.stringify((m || {})[k]) !== JSON.stringify((n || {})[k])) r.push(q + k) }; ver(x, y, ''); return r.join(', ') };
-const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion|tablet$|notas_avisadas$)/.test(k))o[k]=localStorage.getItem(k)}
+const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion|tablet$|notas_avisadas$|preventivos$)/.test(k))o[k]=localStorage.getItem(k)}
   const b=(n,s)=>new Promise((ok,mal)=>{const r=indexedDB.open(n,1);r.onsuccess=()=>{const q=r.result.transaction(s).objectStore(s).getAll();q.onsuccess=()=>{r.result.close();ok(q.result)}};r.onerror=()=>mal(r.error)});
   const orden=x=>Object.fromEntries(Object.entries(x).sort());return JSON.stringify([orden(o),await b('chiaplast-parts-photos-v1','photos'),await b('chiaplast-notes-v1','notes')])})()`;
 const SEMBRAR = marca => `(async()=>{const h=new Date().toISOString();
@@ -74,6 +75,7 @@ const SEMBRAR = marca => `(async()=>{const h=new Date().toISOString();
   const db=await openPartsPhotosDB();await new Promise((s,m)=>{const t=db.transaction('photos','readwrite');for(let i=0;i<4;i++)t.objectStore('photos').put({key:'parts-photos-DIM_BM-'+i,photos:[f,f],updated:1});t.oncomplete=s;t.onerror=m});db.close();
   await notesPut({id:'n1',title:'Nota ${marca}',text:'línea',area:'DIM',machine:'BM-1',created:Date.now(),expires:Date.now()+2.5e9,photos:['https://appassets.androidplatform.net/evidence/evidence_1700000000001.jpg']});
   root('reminders');$('reminderText').value='Aviso ${marca}';const d=new Date(Date.now()+3*864e5);$('reminderDate').value=d.toISOString().slice(0,10);$('reminderTime').value='08:00';addReminder();root('menu');return 1})()`;
+const LLENAR = maq => `(async()=>{choosePreventiveMachine('${maq}','CAM');await new Promise(r=>setTimeout(r,500));document.querySelectorAll('#ext .seg').forEach(g=>g.children[0].click());$('gType').children[0].click();$('gStatus').children[0].click();$('pmHizo').value='Técnico 1';review();markReadyForRelease();$('releaseMachineStatus').value='Funcionando correctamente en línea';updateReleaseField();return document.querySelector('.screen.active').id})()`;
 function foto(p, nombre, mb) {
   const b = Buffer.alloc(mb * 1024 * 1024, nombre.length + mb); b.set([0xff, 0xd8, 0xff]); for (let i = 3; i < b.length; i += 997) b[i] = (i * 31) & 255;
   execFileSync('adb', ['shell', `run-as ${p} sh -c 'mkdir -p files/evidence; cat > files/evidence/${nombre}'`], { input: b, maxBuffer: 1 << 28 }); return b;
@@ -110,7 +112,7 @@ try {
   /* 4. La de prueba se instala al lado y la reconoce */
   adb('install', prueba); await permisos(P); let p = await abrir(P); await p.lista();
   await p.ev("root('tools')"); const otra = await p.ev("$('otraApp').textContent"); ok(/firma distinta/i.test(otra), 'la de prueba se instala al lado y reconoce a la de hoy: ' + otra);
-  ok(/1\.3\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
+  ok(/1\.4\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
 
   if (!CABLE) {
   /* 5. Restaurar el rescate */
@@ -167,13 +169,27 @@ try {
 
   /* 10. Actualizar encima con la misma firma */
   const previo = await p.ev(LEER); await espera(6000); p.cerrar(); adb('install', '-r', siguiente); p = await abrir(P); await p.lista(); await p.ev("root('tools')");
-  ok(/1\.3\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
+  ok(/1\.4\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
   ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor');
 
   /* 10b. Etapa 2: el historial abre también los Excel, cada folio el suyo */
   const abre = await p.ev("(()=>{const r=['A','B'].map(x=>{const n='PRUEBA-'+x+'-MTTO-2026-K7M-0000'+(x==='A'?1:2)+'.xlsx';return [Bridge.saveReport(n,XLSX_MIME,btoa(x)),n]});return JSON.stringify([...r.map(x=>x[0]),Bridge.openSavedReport('PRUEBA-NO-EXISTE.xlsx',XLSX_MIME),Bridge.openSavedReport(r[0][1],XLSX_MIME)])})()");
   ok(abre === '["ok","ok","not_found","ok"]', 'guardar y abrir un Excel por su folio: ' + abre);
-  ok(descargasDe(/^PRUEBA-[AB]-MTTO/).length === 2, 'quedan dos archivos distintos, sin «(1)»'); p.cerrar();
+  ok(descargasDe(/^PRUEBA-[AB]-MTTO/).length === 2, 'quedan dos archivos distintos, sin «(1)»');
+
+  /* 10c. Etapa 4: Android mata la app en tres puntos de la liberación. Siempre queda un folio en revisión 1. */
+  ok(await p.ev("Preventivos.lista().filter(x=>x.origen==='historial').length") === 3, 'los 3 folios anteriores pasaron al registro');
+  const TRABA = '{const t=Date.now();while(Date.now()-t<30000);}';
+  const puntos = [['BK-1', 'antes de generar el archivo', `generateExports=()=>${TRABA}`], ['BK-2', 'con el archivo ya guardado', `(()=>{const e=exportReport;exportReport=async(...x)=>{await e(...x);${TRABA}}})()`], ['BK-3', 'antes de pasar al historial', `guardarEnHistorial=()=>${TRABA}`]];
+  for (const [maq, cuando, traba] of puntos) {
+    const folioAntes = await p.ev('folioLibre()'); await p.ev(LLENAR(maq)); await espera(9000); // que el borrador llegue al disco
+    p.ev(traba + ';send();1').catch(() => {}); await espera(3500); adb('shell', `run-as ${P} kill -9 ${p.pid}`); await espera(700); p = await abrir(P); await p.lista(); await espera(800);
+    const enCurso = await p.ev("draftIndex().filter(x=>store.get(x.key,'')).length");
+    if (await p.ev(`draftIndex().some(x=>x.machine==='${maq}'&&store.get(x.key,''))`)) await p.ev(`(async()=>{await resumePreventiveDraft(KEYS.draft(false,'CAM','${maq}'));await send()})()`);
+    const r = JSON.parse(await p.ev(`JSON.stringify([getRecent().filter(x=>x.m==='${maq}').map(x=>x.folio+' '+x.revision),Preventivos.lista().filter(x=>x.maquinaId==='CAM:${maq}').map(x=>x.folio+' '+x.revision),draftIndex().filter(x=>x.machine==='${maq}'&&store.get(x.key,'')).length])`));
+    ok(JSON.stringify(r) === JSON.stringify([[folioAntes + ' 1'], [folioAntes + ' 1'], 0]), `app matada ${cuando} (${enCurso} en curso al volver): un solo folio, revisión 1: ${folioAntes}`);
+  }
+  p.cerrar();
   }
 
   if (CABLE) {

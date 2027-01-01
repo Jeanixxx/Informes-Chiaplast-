@@ -110,10 +110,10 @@ function wkWeekInfo(mon){
 const wkEstadoSemana=mon=>Registro.semana(Preventivos.lista(),wkKey(mon));
 function wkEstado(estado,m,day){
   const l=maquinasDe(m).map(id=>estado.get(id)||{}),hechas=l.filter(x=>x.hecha),n=hechas.length;
-  if(n&&n===l.length){const dias=[...new Set(hechas.map(x=>x.hecha.fecha))];return{clase:'is-done',texto:dias.every(d=>d===day)?'Hecha':'Hecha el '+wkDayShort(dias.sort().pop())}}
+  if(n&&n===l.length){const dias=[...new Set(hechas.map(x=>x.hecha.fecha))];return{clase:'is-done',texto:dias.every(d=>d===day)?'Hecha':'Hecha '+wkDayShort(dias.sort().pop())}}
   const no=l.filter(x=>!x.hecha&&x.noLiberada).length;
-  if(no)return{clase:'is-no',texto:l.length>1?n+' de '+l.length+' · '+no+' no lib.':'No liberada'};
-  return n?{clase:'',texto:n+' de '+l.length+' hechas'}:{clase:'',texto:''};
+  if(no)return{clase:'is-no',texto:l.length>1?'Van '+n+' de '+l.length+' · '+no+' no lib.':'No liberada'};
+  return n?{clase:'',texto:'Van '+n+' de '+l.length}:{clase:'',texto:''};
 }
 /* Semanas del mes: se cuentan por su lunes, igual que el título. */
 function wkMonthMondays(mon){

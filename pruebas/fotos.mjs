@@ -23,6 +23,20 @@ for (const [tam, width, height, colorScheme] of [['tel', 412, 892, 'light'], ['t
   await ya('openWeeklyCalendar()'); await foto('semana');
   await ya("root('tools')"); await foto('ajustes');
   if (await p.evaluate(() => !!globalThis.dibujarPlano)) { await ya('openPlano()'); await foto('plano'); await ya("[...document.querySelectorAll('.plano-areas button')].find(b=>/^CAM/.test(b.textContent)).click()"); await foto('plano-area'); }
+  /* Etapa 4: el registro. En la versión de antes estas funciones no existen y solo queda el aviso. */
+  const liberar = (code, maq, estado, ccm = '') => ya(`(async()=>{resetRuntime('preventive');choosePreventiveMachine('${maq}','${code}');await new Promise(r=>setTimeout(r,300));document.querySelectorAll('#ext input').forEach((i,k)=>{i.value=String(150+k)});document.querySelectorAll('#ext .seg').forEach(g=>g.children[0].click());$('gType').children[0].click();$('gStatus').children[0].click();$('pmHizo').value='Técnico 1, Técnico 2';review();markReadyForRelease();$('releaseLibero').value='Persona A';$('releaseMachineStatus').value='${estado}';$('ccmApproval').value='${ccm}';updateReleaseField();await send()})()`);
+  if (await p.evaluate(() => { try { return !!(0, eval)('Preventivos'); } catch { return false; } })) {
+    await liberar('DIM', 'BM-1', 'Funcionando correctamente en línea'); await liberar('BSL', 'BSL-3', 'No funciona / requiere ajuste', 'No aprobado'); await foto('hecho-no-liberada');
+    await ya("(async()=>{await Preventivos.corregir(Preventivos.todos().find(x=>x.maquinaId==='DIM:BM-1').id);$('obs').value='Se cambió la banda';saveDraft()})()"); await foto('correccion');
+    await ya('review();markReadyForRelease()'); await ya('send()'); await p.waitForTimeout(400);
+    await ya("(async()=>{for(const m of ['CAM:BK-1','CAM:BK-2','DIM:HORNO-1','DIM:HORNO-2'])await Preventivos.marcarAMano(m,fechaLocal())})()");
+    await ya('openPreventiveBoard()'); await foto('tablero-registro'); await ya("pmAbrir('DIM:BM-1')"); await foto('hoja-hecha'); await ya('cerrarHoja()'); await p.waitForTimeout(200);
+    await ya("pmAbrir('BSL:BSL-3')"); await foto('hoja-no-liberada'); await ya('cerrarHoja()'); await p.waitForTimeout(200); await ya("pmAbrir('DIM:BM-2')"); await foto('hoja-pendiente'); await ya('cerrarHoja()'); await p.waitForTimeout(200);
+    await ya("(()=>{openWeeklyCalendar();const l=wkKey(wkMondayOf(new Date())),h=fechaLocal();[['DIM','BM-1',h],['DIM','BM-1',l],['BSL','BSL-3',h],['DIM','HORNOS ×5',h],['CAM','BK-1',l],['CAM','BK-5',h]].forEach(([code,name,d])=>wkAdd(d,{code,name}))})()"); await p.waitForTimeout(5200); await foto('semana-registro');
+    await ya("go('notes');$('enviarPreventivos').scrollIntoView()"); await foto('historial-revision'); await ya("verRevision(Preventivos.todos().find(x=>x.maquinaId==='DIM:BM-1').id,1)"); await foto('revision-1'); await ya('cerrarHoja()'); await p.waitForTimeout(200);
+    await ya("(async()=>{choosePreventiveMachine('BM-2','DIM');await new Promise(r=>setTimeout(r,300));document.querySelectorAll('#ext .seg').forEach(g=>g.children[0].click());$('gType').children[0].click();$('gStatus').children[0].click();review();markReadyForRelease();$('releaseMachineStatus').value='No funciona / requiere ajuste';updateReleaseField();$('releaseMachineStatus').scrollIntoView()})()"); await foto('cierre-no-liberada');
+    if (await p.evaluate(() => !!globalThis.dibujarPlano)) { await ya('openPlano()'); await foto('plano-registro'); }
+  }
   await c.close();
 }
 process.exit(0);

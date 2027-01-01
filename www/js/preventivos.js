@@ -169,10 +169,11 @@ const Preventivos=(()=>{
     const r=rec.registro,s=rec.estado||{},archivos=rec.archivos||[];
     guardarEnHistorial({id:r.folio,folio:r.folio,revision:r.revision,captura:r.id,n:archivos.map(a=>a.name).join(', '),files:archivos,a:s.area,m:s.machine||'',maquinaId:r.maquinaId,w:fmtD(r.fecha)+' '+r.hora,k:'preventive',rows:rec.filas});
     tareasDelPreventivo(rec);
-    const quedan=draftIndex().filter(x=>{const b=borradorDe(x);if(!b||b.captura!==r.id||(b.corrige||0)>r.revision)return true;store.del(x.key);return false});
-    store.set(KEYS.preventiveDrafts,JSON.stringify(quedan));
     /* El reporte ya lleva las fotos: se borra lo guardado para que el siguiente preventivo de esta máquina no las herede. */
     try{await clearPreventiveWorkspace(s.code,s.machine||s.area)}catch(e){toast('Reporte generado, pero no se pudo limpiar la evidencia guardada de la máquina.')}
+    /* El borrador se quita al final: mientras esté, un cierre a la mitad se termina al volver a abrir. */
+    const quedan=draftIndex().filter(x=>{const b=borradorDe(x);if(!b||b.captura!==r.id||(b.corrige||0)>r.revision)return true;store.del(x.key);return false});
+    store.set(KEYS.preventiveDrafts,JSON.stringify(quedan));
   }
 
   /* ---------- Corregir un folio ya liberado ---------- */
