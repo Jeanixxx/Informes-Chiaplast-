@@ -76,7 +76,7 @@ function statusKind(v){
   if(/^(OK|SÍ|SI|ENTREGADO|ENGRASADA)$/.test(t))return 'ok';
   if(/^(NO|FALLA|EN PARO)$/.test(t))return 'bad';
   if(/^(PENDIENTE|EN PROCESO)$/.test(t))return 'warn';
-  if(t==='N/A')return 'na';
+  if(/^(N\/A|SIN REVISAR|SIN DATO)$/.test(t))return 'na';
   return '';
 }
 function splitReportRows(rows){
@@ -127,11 +127,27 @@ function batchExcelRows(folio){
   return rows;
 }
 
+/* ===== Imágenes de los reportes ===== */
+const fotosDe=rows=>rows.filter(r=>r[2]===5&&typeof r[1]==='string'&&r[1].startsWith('data:image/jpeg;base64,'));
+const rotuloFoto=r=>'EVIDENCIA FOTOGRÁFICA · '+String(r[0]).replace('__PHOTO__','');
+function photoDimensions(data){try{const bin=atob(data.split(',')[1]);for(let i=2;i<bin.length-9;){if(bin.charCodeAt(i)!==255){i++;continue}const marker=bin.charCodeAt(i+1),len=(bin.charCodeAt(i+2)<<8)|bin.charCodeAt(i+3);if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return{w:(bin.charCodeAt(i+7)<<8)|bin.charCodeAt(i+8),h:(bin.charCodeAt(i+5)<<8)|bin.charCodeAt(i+6)};i+=Math.max(2,len)}}catch(e){}return{w:1280,h:720}}
+/* La firma se guarda en grises (dos letras por punto). Excel necesita un archivo de imagen: PNG sin comprimir. */
+function pngGris(hex,w,h){
+  const crudo=new Uint8Array((w+1)*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=parseInt(hex.substr((y*w+x)*2,2),16);crudo[y*(w+1)+1+x]=Number.isNaN(v)?255:v}
+  const z=[0x78,0x01];
+  for(let i=0;i<crudo.length;i+=65535){const t=crudo.subarray(i,i+65535),n=t.length;z.push(i+n>=crudo.length?1:0,n&255,n>>8,~n&255,(~n>>8)&255,...t)}
+  let a=1,b=0;crudo.forEach(v=>{a=(a+v)%65521;b=(b+a)%65521});z.push(b>>8,b&255,a>>8,a&255);
+  const n4=n=>[n>>>24,n>>>16&255,n>>>8&255,n&255],parte=(tipo,d)=>{const c=[...tipo].map(x=>x.charCodeAt(0)).concat(d);return[...n4(d.length),...c,...n4(crc(c))]};
+  return new Uint8Array([137,80,78,71,13,10,26,10,...parte('IHDR',[...n4(w),...n4(h),8,0,0,0,0]),...parte('IDAT',z),...parte('IEND',[])]);
+}
+
 /* ===== Excel con formato =====
+   sig: las firmas dibujadas, las mismas que recibe el PDF. Sin dibujo queda la raya.
    ids: máquinas del reporte (maquinaId). Van en las palabras clave del archivo, en Excel y en PDF; no se ven en la hoja. */
-function buildXlsx(rows,photoRows=[],ids=[]){
+function buildXlsx(rows,photoRows=[],ids=[],sig=null){
   const x=v=>String(v==null?'':v).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-  const out=[],merges=[];let r=0;
+  const out=[],merges=[],imgs=[];let r=0;
   const c=(col,txt,s)=>'<c r="'+col+r+'" s="'+s+'" t="inlineStr"><is><t xml:space="preserve">'+x(txt)+'</t></is></c>';
   const add=(a,b,sa,sb,ht,merge)=>{r++;out.push('<row r="'+r+'"'+(ht?' ht="'+ht+'" customHeight="1"':'')+'>'+c('A',a,sa)+c('B',b,sb)+'</row>');if(merge)merges.push('A'+r+':B'+r)};
   const VS={ok:9,bad:10,warn:11,na:12};
@@ -150,14 +166,22 @@ function buildXlsx(rows,photoRows=[],ids=[]){
     const ccmNameRow=rows.find(q=>/^(responsable de ccm|nombre de quien valida \(ccm\))$/i.test(String(q[0]||'')));
     const responsableRow=rows.find(q=>/^responsable$/i.test(String(q[0]||'')));
     const productionRow=rows.find(q=>/^encargado de producción$/i.test(String(q[0]||'')));
-    add('CCM · Nombre',ccmNameRow?ccmNameRow[1]:'',5,6,24);
-    add('Firma CCM','____________________________________________',7,7,30);
-    add('Responsable · Nombre',responsableRow?responsableRow[1]:'',5,6,24);
-    add('Firma Responsable','____________________________________________',7,7,30);
-    add('Encargado de producción · Nombre',productionRow?productionRow[1]:'',5,6,24);
-    add('Firma Encargado de producción','____________________________________________',7,7,30);
+    const firma=(quien,titulo,nombre,rotulo)=>{
+      const f=sig&&sig[quien]||{};add(titulo+' · Nombre',f.name||(nombre?nombre[1]:''),5,6,24);
+      if(!f.hex){add(rotulo,'____________________________________________',7,7,30);return}
+      add(rotulo,'',7,7,62);imgs.push({nombre:rotulo,tipo:'png',bytes:pngGris(f.hex,f.w||300,f.h||100),col:1,fila:r-1,x:76200,y:50800,w:2057400,h:685800});
+    };
+    firma('ccm','CCM',ccmNameRow,'Firma CCM');
+    firma('responsable','Responsable',responsableRow,'Firma Responsable');
+    firma('production','Encargado de producción',productionRow,'Firma Encargado de producción');
   add('','',0,0,8,true);
   }
+  /* Cada foto va en el mismo renglón que su rótulo, para que al imprimir no se separen, y conserva su proporción dentro de 8.5 × 6.4 cm. */
+  photoRows.forEach(row=>{
+    const d=photoDimensions(row[1]),k=Math.min(3048000/d.w,2286000/d.h),b=atob(row[1].split(',')[1]||''),bytes=new Uint8Array(b.length);for(let i=0;i<b.length;i++)bytes[i]=b.charCodeAt(i);
+    add(rotuloFoto(row),'',7,7,208,true);
+    imgs.push({nombre:rotuloFoto(row),tipo:'jpg',bytes,col:0,fila:r-1,x:76200,y:279400,w:Math.round(d.w*k),h:Math.round(d.h*k)});
+  });
   add('Documento generado por la aplicación de Mantenimiento Chiaplast · '+new Date().toLocaleString('es-MX'),'',14,14,18,true);
   const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',M='http://schemas.openxmlformats.org/spreadsheetml/2006/main',P='http://schemas.openxmlformats.org/package/2006/relationships';
   const bd='<border><left style="thin"><color rgb="FFD0D9E0"/></left><right style="thin"><color rgb="FFD0D9E0"/></right><top style="thin"><color rgb="FFD0D9E0"/></top><bottom style="thin"><color rgb="FFD0D9E0"/></bottom><diagonal/></border>';
@@ -177,8 +201,8 @@ function buildXlsx(rows,photoRows=[],ids=[]){
     +'<cols><col min="1" max="1" width="54" customWidth="1"/><col min="2" max="2" width="40" customWidth="1"/></cols><sheetData>'+out.join('')+'</sheetData>'
     +'<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>'
     +'<printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.7" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>'
-    +'<headerFooter><oddFooter>&amp;LChiaplast · Mantenimiento&amp;RPágina &amp;P de &amp;N</oddFooter></headerFooter>' +(photoRows.length?'<drawing r:id="rId1"/>':'')+'</worksheet>';
-  const contentTypes=H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+(photoRows.length?'<Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>':'')+(ids.length?'<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>':'')+'</Types>';
+    +'<headerFooter><oddFooter>&amp;LChiaplast · Mantenimiento&amp;RPágina &amp;P de &amp;N</oddFooter></headerFooter>' +(imgs.length?'<drawing r:id="rId1"/>':'')+'</worksheet>';
+  const contentTypes=H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+(imgs.length?[...new Set(imgs.map(g=>g.tipo))].map(t=>'<Default Extension="'+t+'" ContentType="image/'+(t==='jpg'?'jpeg':t)+'"/>').join('')+'<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>':'')+(ids.length?'<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>':'')+'</Types>';
   const files=[
     ['[Content_Types].xml',contentTypes],
     ['_rels/.rels',H+'<Relationships xmlns="'+P+'"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="xl/workbook.xml"/>'+(ids.length?'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>':'')+'</Relationships>'],
@@ -188,13 +212,13 @@ function buildXlsx(rows,photoRows=[],ids=[]){
     ['xl/worksheets/sheet1.xml',sheet]
   ];
   if(ids.length)files.push(['docProps/core.xml',H+'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"><cp:keywords>'+x(ids.join('; '))+'</cp:keywords></cp:coreProperties>']);
-  if(photoRows.length){
+  if(imgs.length){
     files.push(['xl/worksheets/_rels/sheet1.xml.rels',H+'<Relationships xmlns="'+P+'"><Relationship Id="rId1" Type="'+R+'/drawing" Target="../drawings/drawing1.xml"/></Relationships>']);
     const drawingNs='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',aNs='http://schemas.openxmlformats.org/drawingml/2006/main';
-    const anchors=photoRows.map((row,i)=>'<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>'+(r+2+i*18)+'</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="3048000" cy="2286000"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+(i+1)+'" name="Evidencia '+(i+1)+'"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId'+(i+1)+'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3048000" cy="2286000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>').join('');
+    const anchors=imgs.map((g,i)=>'<xdr:oneCellAnchor><xdr:from><xdr:col>'+g.col+'</xdr:col><xdr:colOff>'+g.x+'</xdr:colOff><xdr:row>'+g.fila+'</xdr:row><xdr:rowOff>'+g.y+'</xdr:rowOff></xdr:from><xdr:ext cx="'+g.w+'" cy="'+g.h+'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+(i+1)+'" name="Imagen '+(i+1)+'" descr="'+x(g.nombre)+'"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId'+(i+1)+'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+g.w+'" cy="'+g.h+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>').join('');
     files.push(['xl/drawings/drawing1.xml',H+'<xdr:wsDr xmlns:xdr="'+drawingNs+'" xmlns:a="'+aNs+'" xmlns:r="'+R+'">'+anchors+'</xdr:wsDr>']);
-    files.push(['xl/drawings/_rels/drawing1.xml.rels',H+'<Relationships xmlns="'+P+'">'+photoRows.map((row,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+R+'/image" Target="../media/image'+(i+1)+'.jpg"/>').join('')+'</Relationships>']);
-    photoRows.forEach((row,i)=>{const b64=String(row[1]).split(',')[1]||'',bin=atob(b64),bytes=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);files.push(['xl/media/image'+(i+1)+'.jpg',bytes])});
+    files.push(['xl/drawings/_rels/drawing1.xml.rels',H+'<Relationships xmlns="'+P+'">'+imgs.map((g,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+R+'/image" Target="../media/image'+(i+1)+'.'+g.tipo+'"/>').join('')+'</Relationships>']);
+    imgs.forEach((g,i)=>files.push(['xl/media/image'+(i+1)+'.'+g.tipo,g.bytes]));
   }
   return zip(files);
 }
@@ -315,8 +339,7 @@ function buildPdf(rows,sig,opts){
     lb.forEach((s,i)=>T(M+lw+pad,y+pad+8+i*lh,s,size,!!kind||!!opt.valBold,COL[kind]));
     y+=h;
   };
-  const photoRows=rows.filter(r=>r[2]===5&&typeof r[1]==='string'&&r[1].startsWith('data:image/jpeg;base64,'));
-  const photoDimensions=data=>{try{const bin=atob(data.split(',')[1]);for(let i=2;i<bin.length-9;){if(bin.charCodeAt(i)!==255){i++;continue}const marker=bin.charCodeAt(i+1),len=(bin.charCodeAt(i+2)<<8)|bin.charCodeAt(i+3);if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return{w:(bin.charCodeAt(i+7)<<8)|bin.charCodeAt(i+8),h:(bin.charCodeAt(i+5)<<8)|bin.charCodeAt(i+6)};i+=Math.max(2,len)}}catch(e){}return{w:1280,h:720}};
+  const photoRows=fotosDe(rows);
   newPage();
   let zebra=0,prevMeta=false;
   rows.forEach(r=>{
@@ -328,7 +351,7 @@ function buildPdf(rows,sig,opts){
     if(t===4){if(prevMeta)y+=10;ensure(18+30);R(M,y,CW,18,LIGHT,LINE);T(M+6,y+12.5,a,9,true,COL['']);T(M+300+6,y+12.5,b,9,true,COL['']);y+=18;zebra=0;prevMeta=false;return}
     row(a,b,300,{zebra:zebra++%2});prevMeta=false;
   });
-  photoRows.forEach((r,index)=>{newPage();pagePhotoRefs[pages.length-1]=index;const dim=photoDimensions(r[1]),scale=Math.min(CW/dim.w,650/dim.h),iw=dim.w*scale,ih=dim.h*scale,x=(W-iw)/2,top=110;T(M,72,'EVIDENCIA FOTOGRÁFICA · '+String(r[0]).replace('__PHOTO__',''),13,true,STEEL);ops.push('q '+iw.toFixed(2)+' 0 0 '+ih.toFixed(2)+' '+x.toFixed(2)+' '+(H-top-ih).toFixed(2)+' cm /Img1 Do Q')});
+  photoRows.forEach((r,index)=>{newPage();pagePhotoRefs[pages.length-1]=index;const dim=photoDimensions(r[1]),scale=Math.min(CW/dim.w,650/dim.h),iw=dim.w*scale,ih=dim.h*scale,x=(W-iw)/2,top=110;T(M,72,rotuloFoto(r),13,true,STEEL);ops.push('q '+iw.toFixed(2)+' 0 0 '+ih.toFixed(2)+' '+x.toFixed(2)+' '+(H-top-ih).toFixed(2)+' cm /Img1 Do Q')});
   const hasPreventiveSignatures=rows.some(q=>/visto bueno de ccm/i.test(String(q[0]||'')));
   if(sig||hasPreventiveSignatures){
     if(photoRows.length)newPage();
@@ -399,7 +422,7 @@ async function generateExports(rows,baseName,choice,sig,ids=[]){
   for(const format of formats){
     const isPdf=format==='pdf',name=baseName+(isPdf?'.pdf':'.xlsx');
     const exportRows=isPdf?rows:rows.filter(r=>r[2]!==5);
-    const blob=isPdf?buildPdf(exportRows,sig,{ids}):buildXlsx(exportRows,rows.filter(r=>r[2]===5&&typeof r[1]==='string'&&r[1].startsWith('data:image/jpeg;base64,')),ids);
+    const blob=isPdf?buildPdf(exportRows,sig,{ids}):buildXlsx(exportRows,fotosDe(rows),ids,sig);
     const mode=await exportReport(blob,name,isPdf?PDF_MIME:XLSX_MIME);
     results.push({name,format,mode});
   }

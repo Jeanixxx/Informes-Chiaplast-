@@ -249,7 +249,7 @@
           <div class="f"><label>Fotografías después (máximo 5)</label><div class="parts-photo-tools"><button class="btn btn-s" type="button" onclick="capturePreventivePhoto('after')">Tomar foto después</button><button class="btn btn-s" type="button" onclick="pickPreventivePhoto('after')">Adjuntar foto después</button></div><input id="pmAfterInput" type="file" accept="image/*" multiple hidden onchange="previewPreventivePhotos(this,'after')"><div id="pmAfterPreview" class="parts-photo-preview"></div></div>
         </div>
         <div class="f"><label for="pmObservations">Observaciones del mantenimiento</label><textarea id="pmObservations" rows="3" placeholder="Observaciones, pendientes y condiciones al entregar" oninput="saveDraft()"></textarea></div>
-        <small>Las fotografías se conservarán en este dispositivo y se incorporarán al PDF; el Excel incluirá el registro de evidencia y su cantidad.</small>
+        <small>Las fotografías se conservarán en este dispositivo y se incorporarán al PDF y al Excel.</small>
       </div>
     </section>
 
@@ -612,7 +612,7 @@
       <div class="f"><label for="specialNotes">Observaciones</label><textarea id="specialNotes" rows="2" placeholder="Datos adicionales, seguridad, pruebas..."></textarea></div>
       <div class="card" style="padding:12px">
         <h3>Fotografías del trabajo</h3>
-        <p class="muted">Hasta 5 fotografías de antes y 5 de después. Las fotos se conservan en el dispositivo; el formato exportado indica la evidencia asociada.</p>
+        <p class="muted">Hasta 5 fotografías de antes y 5 de después. Las fotos se conservan en el dispositivo; el PDF y el Excel las incluyen.</p>
         <div class="f"><label>Antes</label><div class="parts-photo-tools"><button class="btn btn-s" type="button" onclick="specialCapture('before')">Tomar foto antes</button><button class="btn btn-s" type="button" onclick="specialPick('before')">Adjuntar antes</button></div><input id="specialBeforeInput" type="file" accept="image/*" multiple hidden onchange="specialFiles(this,'before')"><div id="specialBeforePreview" class="parts-photo-preview"></div></div>
         <div class="f"><label>Después</label><div class="parts-photo-tools"><button class="btn btn-s" type="button" onclick="specialCapture('after')">Tomar foto después</button><button class="btn btn-s" type="button" onclick="specialPick('after')">Adjuntar después</button></div><input id="specialAfterInput" type="file" accept="image/*" multiple hidden onchange="specialFiles(this,'after')"><div id="specialAfterPreview" class="parts-photo-preview"></div></div>
       </div>
