@@ -1,6 +1,7 @@
 package mx.chiaplast.mantenimiento
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,8 @@ object ReminderScheduler {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarm.cancel(pendingIntent(context, id, "", ""))
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(id).apply()
+        /* Si ya había sonado y se atendió en otra parte, su notificación también se quita. */
+        context.getSystemService(NotificationManager::class.java).cancel(id.hashCode())
     }
 
     fun rescheduleAll(context: Context) {

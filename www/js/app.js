@@ -1,4 +1,4 @@
-const HELP={"menu": "Chequeo diario: elige una máquina, captura y termina; luego otra máquina o termina para generar un solo documento. Los datos se guardan en este dispositivo.", "dailyArea": "Elige el área y la máquina. Lo que dejaste a medias aparece arriba, en «Sin terminar». Puedes agregar tantas máquinas como quieras en un solo reporte.", "dailyMachine": "Toca una máquina para capturarla. ✓ indica que ya está en el reporte. Si no aparece, usa \"Otra máquina\".", "dailyBatch": "Aquí ves las máquinas del reporte. Agrega otra, edita o elimina. \"Terminar y guardar\" crea un solo documento y lo guarda en Descargas/Chiaplast.", "form": "Completa los campos en rojo y continúa.", "notes": "Las notas y fotos se conservan 30 días. Tres días antes la app avisa; con «Conservar» se quedan hasta que las elimines. Abajo está el historial: ahí se corrige un folio, se ven sus revisiones y se saca el archivo para Statistics.", "reminders": "Los avisos se programan en Android por máquina, fecha y hora.", "kanban": "Organiza tareas de mantenimiento por estado.", "preventiveBoard": "El tablero se llena solo al liberar cada preventivo. Toque una máquina para ver su folio, hacer el preventivo o marcar que ya se hizo sin formato. «No liberada» quiere decir que sigue faltando.", "preventiveDrafts": "Consulta qué preventivos siguen en captura y cuáles esperan liberación final.", "weeklyCalendar": "Arrastra una máquina a un día o tócala y luego toca «+ Agregar aquí». Una máquina puede ir en varios días, pero solo una vez por día. Al liberar su preventivo esa semana, la tarjeta se marca sola. Todo se guarda en este dispositivo.", "plano": "Toca un área para acercarte y una máquina para abrirla. En verde, las que ya tienen su preventivo del mes en el Tablero mensual. Desde ahí empiezas un preventivo o un chequeo diario.", "releaseFinal": "Comprueba la máquina trabajando en producción, registra comentarios y agrega las firmas opcionales antes de generar el reporte."};
+const HELP={"menu": "Chequeo diario: elige una máquina, captura y termina; luego otra máquina o termina para generar un solo documento. Los datos se guardan en este dispositivo.", "dailyArea": "Elige el área y la máquina. Lo que dejaste a medias aparece arriba, en «Sin terminar». Puedes agregar tantas máquinas como quieras en un solo reporte.", "dailyMachine": "Toca una máquina para capturarla. ✓ indica que ya está en el reporte. Si no aparece, usa \"Otra máquina\".", "dailyBatch": "Aquí ves las máquinas del reporte. Agrega otra, edita o elimina. \"Terminar y guardar\" crea un solo documento y lo guarda en Descargas/Chiaplast.", "form": "Completa los campos en rojo y continúa.", "notes": "Las notas y fotos se conservan 30 días. Tres días antes la app avisa; con «Conservar» se quedan hasta que las elimines. Abajo está el historial: ahí se corrige un folio, se ven sus revisiones y se saca el archivo para Statistics.", "reminders": "Los avisos se programan en Android por máquina, fecha y hora. Los que ponen en Statistics llegan mientras esta app está abierta y conectada; después suenan aunque esté cerrada.", "kanban": "Organiza tareas de mantenimiento por estado. Las que dicen «De Statistics» llegaron de la computadora: aquí se mueven, se terminan y se les programa aviso. Con fecha límite, suenan ese día a las 8:00 a. m.", "preventiveBoard": "El tablero se llena solo al liberar cada preventivo. Toque una máquina para ver su folio, hacer el preventivo o marcar que ya se hizo sin formato. «No liberada» quiere decir que sigue faltando.", "preventiveDrafts": "Consulta qué preventivos siguen en captura y cuáles esperan liberación final.", "weeklyCalendar": "Arrastra una máquina a un día o tócala y luego toca «+ Agregar aquí». Una máquina puede ir en varios días, pero solo una vez por día. Al liberar su preventivo esa semana, la tarjeta se marca sola. Todo se guarda en este dispositivo.", "plano": "Toca un área para acercarte y una máquina para abrirla. En verde, las que ya tienen su preventivo del mes en el Tablero mensual. Desde ahí empiezas un preventivo o un chequeo diario.", "releaseFinal": "Comprueba la máquina trabajando en producción, registra comentarios y agrega las firmas opcionales antes de generar el reporte."};
 function showHelp(){const a=document.querySelector('.screen.active');$('helpText').textContent=HELP[a&&a.id]||HELP.menu;$('helpModal').hidden=false}
 document.querySelectorAll('.screen:not(.splash):not(.login) .bar').forEach(b=>{const h=document.createElement('button');h.className='iconbtn';h.style.cssText='width:38px;height:38px;font-size:17px;margin-left:auto';h.textContent='?';h.setAttribute('aria-label','Ayuda');h.onclick=showHelp;b.appendChild(h)});
 const AppState={session:false,user:'',settings:{},history:[]};
@@ -101,7 +101,7 @@ function openReminderForCurrentContext(){
 }
 function openReminderForKanbanTask(id){
   const task=loadKanban().find(t=>t.id===id);if(!task)return;
-  const when=reminderDefault(),existing=loadReminders().find(r=>r.taskId===id||r.id===task.reminderId),future=existing&&Date.parse(existing.due)>Date.now();
+  const when=reminderDefault(),existing=loadReminders().find(r=>(r.taskId===id||r.id===task.reminderId)&&!Pendientes.fijo('recordatorio',r)),future=existing&&Date.parse(existing.due)>Date.now();
   const dueDate=task.due&&task.due>=when.date?task.due:when.date;
   go('reminders');$('reminderId').value=existing?existing.id:'';$('reminderTaskId').value=task.id;
   $('reminderText').value=existing?existing.text:task.title;$('reminderMachine').value=existing&&existing.machine||task.area||'';
@@ -203,7 +203,7 @@ async function signIn(){
     AppState.session=true;AppState.user='Usuario local';
     store.set(KEYS.user,AppState.user);store.set(KEYS.session,'true');
     resetRuntime('preventive');
-    root('menu');
+    root('menu');if(avisoPorAbrir)openReminderFromNotification(avisoPorAbrir);
   }catch(e){$('loginErr').textContent=e.message||'No se pudo abrir la app.'}
   finally{b.disabled=false;b.textContent='Continuar'}
 }
@@ -555,6 +555,8 @@ syncAppState();
 Promise.all([storageReady,new Promise(r=>setTimeout(r,1500))]).then(()=>{
   syncAppState();
   root(AppState.session?'menu':'login');
+  if(avisoPorAbrir&&AppState.session)openReminderFromNotification(avisoPorAbrir);
+  Pendientes.alarmas({todas:true}); // Android las olvida si se fuerza el cierre de la app
   Envios.arrancar().catch(()=>{});
   revisarRespaldoAlAbrir().catch(()=>{}).then(()=>Preventivos.avisarIlegibles()).then(()=>revisarNotas()).catch(()=>{});
 });

@@ -61,7 +61,7 @@ const Nube=(()=>{
   }
   function motivo({estado,d}){
     const c=String(d.code||'');
-    if(estado===403)return falla('permiso');
+    if(estado===403)return Object.assign(falla('permiso'),{detalle:String(d.message||'')});
     if(estado===404&&c==='PGRST202')return falla('sinBuzon');
     /* Solo es culpa de los datos si lo dice la base (22xxx, 23xxx) o si pesan de más. Lo demás se reintenta. */
     if(estado===413||/^2[23]/.test(c))return falla('datos',estado===413?'pesa más de lo permitido':String(d.message||''));
@@ -106,6 +106,9 @@ const Nube=(()=>{
   const senal=pendientes=>llamar('/rest/v1/rpc/chiaplast_tablet_senal',{cuerpo:deSenal(pendientes)});
   const enviar=envios=>llamar('/rest/v1/rpc/chiaplast_tablet_enviar',{cuerpo:{p_equipo:claveTablet(),p_version:appVersion(),p_envios:envios}});
 
+  /* Siempre la lista completa de pendientes. areas: null = todas. */
+  const pendientes=areas=>llamar('/rest/v1/rpc/chiaplast_tablet_pendientes',{cuerpo:{p_areas:areas}});
+
   /* ---------- Versión nueva ---------- */
   const avisoVersion=()=>llamar('/storage/v1/object/authenticated/chiaplast-versiones/informes.json',{metodo:'GET'});
   async function enlaceVersion(archivo){
@@ -113,5 +116,5 @@ const Nube=(()=>{
     if(!/^\/object\/sign\//.test(d.signedURL||''))throw falla('nube');
     return sesion().url+'/storage/v1'+d.signedURL;
   }
-  return {falla,sesion,guardar,olvidar,permitida,direccionDePrueba,esSecreta,entrar,probar,senal,enviar,avisoVersion,enlaceVersion};
+  return {falla,sesion,guardar,olvidar,permitida,direccionDePrueba,esSecreta,entrar,probar,senal,enviar,pendientes,avisoVersion,enlaceVersion};
 })();

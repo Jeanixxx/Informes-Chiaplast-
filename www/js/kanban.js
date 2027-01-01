@@ -1,11 +1,12 @@
 /* ===== Tablero Kanban local ===== */
 const kanbanKey=()=>KEYS.kanban;
 function loadKanban(){try{const a=JSON.parse(store.get(kanbanKey(),'[]'));return Array.isArray(a)?a:[]}catch(e){return[]}}
-function saveKanban(a){return store.set(kanbanKey(),JSON.stringify(a))}
+/* Anota además lo que cambió, para la nube (pendientes.js). Todo lo que escribe esta lista pasa por aquí. */
+function saveKanban(a){return Pendientes.guardar('tarea',a)}
 const nuevaTarea=x=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),due:'',status:'todo',created:Date.now(),...x});
 const tareaAbierta=(tasks,origen)=>tasks.find(t=>t.origen===origen&&(t.status||'todo')!=='done');
 function guardarTarea(tasks,machine,details,aviso){
-  if(saveKanban(tasks))toast(aviso);
+  if(saveKanban(tasks)){Pendientes.alarmas();toast(aviso)}
   else alert('No se guardó la tarea de seguimiento de '+machine+'. El dispositivo está lleno.\n\nAnótela antes de salir:\n'+details);
 }
 /* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez, aunque
@@ -32,7 +33,9 @@ function tareasDelPreventivo(rec){
     guardarTarea(tasks,machine,details,ya?'El pendiente de Kanban quedó al día.':'Quedó un pendiente en Kanban.');
     return;
   }
-  const suyos=tasks.filter(t=>t.noLiberada&&(t.status||'todo')!=='done'&&(t===suya||(r.maquinaId&&t.maquinaId===r.maquinaId&&Registro.momento(Preventivos.ver(t.origen)||{})<=Registro.momento(r))));
+  /* Uno que llegó de otra tablet no trae su folio: vale la hora en que se creó. */
+  const momento=t=>t.origen?Registro.momento(Preventivos.ver(t.origen)||{}):fechaLocal(t.created)+new Date(t.created).toTimeString().slice(0,5);
+  const suyos=tasks.filter(t=>t.noLiberada&&(t.status||'todo')!=='done'&&(t===suya||(r.maquinaId&&t.maquinaId===r.maquinaId&&momento(t)<=Registro.momento(r))));
   if(suyos.length){
     suyos.forEach(t=>{t.details+='\nLiberada el '+fmtD(r.fecha)+(r.revision>1?', revisión '+r.revision+' de ':', con ')+r.folio+'.'});
     saveKanban(tasks);suyos.forEach(t=>moveKanbanTask(t.id,'done'));
@@ -42,33 +45,42 @@ function tareasDelPreventivo(rec){
 function addKanbanTask(){
   const title=$('kanbanTitle').value.trim();if(!title){toast('Escribe el nombre de la tarea.');$('kanbanTitle').focus();return}
   const tasks=loadKanban();tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title,area:$('kanbanArea').value.trim(),maquinaId:maquinaId('',$('kanbanArea').value),due:$('kanbanDue').value,details:$('kanbanDetails').value.trim(),status:'todo',created:Date.now()});
-  saveKanban(tasks);$('kanbanTitle').value='';$('kanbanArea').value='';$('kanbanDue').value='';$('kanbanDetails').value='';renderKanban();toast('Tarea agregada al tablero.');
+  if(!saveKanban(tasks))return;
+  $('kanbanTitle').value='';$('kanbanArea').value='';$('kanbanDue').value='';$('kanbanDetails').value='';Pendientes.alarmas();renderKanban();toast('Tarea agregada al tablero.');
 }
 function moveKanbanTask(id,status){
   const tasks=loadKanban(),task=tasks.find(x=>x.id===id);if(!task)return;
-  task.status=status;saveKanban(tasks);
-  const reminders=loadReminders(),linked=reminders.find(r=>r.taskId===id||r.id===task.reminderId);
-  if(linked){
-    linked.status=status==='done'?'done':'pending';
-    saveReminders(reminders);
-    if(Bridge.has('cancelReminder')&&linked.status==='done')Bridge.cancelReminder(linked.id);
-    else if(linked.status!=='done'&&Date.parse(linked.due)>Date.now())scheduleNativeReminder(linked);
-  }
-  renderKanban();renderReminders();renderHomeFollowup();
+  const terminada=task.status==='done';task.status=status;if(!saveKanban(tasks))return;
+  /* Sus avisos se completan con ella y se reabren con ella. */
+  const reminders=loadReminders(),linked=reminders.filter(r=>r.taskId===id||r.id===task.reminderId),pasa=status==='done'?'done':'pending';
+  if((status==='done'||terminada)&&linked.some(r=>(r.status||'pending')!==pasa)){linked.forEach(r=>{r.status=pasa});saveReminders(reminders)}
+  Pendientes.alarmas();renderKanban();renderReminders();renderHomeFollowup();
 }
 function deleteKanbanTask(id){
-  const tasks=loadKanban(),task=tasks.find(x=>x.id===id);saveKanban(tasks.filter(t=>t.id!==id));
-  const reminders=loadReminders(),linked=reminders.find(r=>r.taskId===id||r.id===task?.reminderId);
-  if(linked){delete linked.taskId;saveReminders(reminders)}
-  renderKanban();renderReminders();renderHomeFollowup();toast('Tarea eliminada; sus avisos se conservaron.');
+  const tasks=loadKanban(),task=tasks.find(x=>x.id===id);if(!task)return;
+  if(Pendientes.fijo('tarea',task)){toast('Se elimina en Statistics.');return}
+  if(!saveKanban(tasks.filter(t=>t.id!==id)))return;
+  const reminders=loadReminders(),linked=reminders.filter(r=>r.taskId===id||r.id===task.reminderId);
+  if(linked.length){linked.forEach(r=>{delete r.taskId});saveReminders(reminders)}
+  Pendientes.alarmas();renderKanban();renderReminders();renderHomeFollowup();toast('Tarea eliminada; sus avisos se conservaron.');
 }
+/* El identificador puede venir de la nube: se lee de la tarjeta, nunca se escribe dentro de un onclick. */
+const pendienteDe=boton=>boton.closest('[data-pendiente]').dataset.pendiente;
 function renderKanban(){
   const tasks=loadKanban(),cols={todo:$('kanbanTodo'),doing:$('kanbanDoing'),done:$('kanbanDone')};if(!cols.todo)return;
   const openCount=tasks.filter(task=>(task.status||'todo')!=='done').length;
   const countLabel=$('kanbanOpenCount');
   if(countLabel)countLabel.textContent=openCount+' '+(openCount===1?'ORDEN ACTIVA':'ÓRDENES ACTIVAS');
+  const st=Pendientes.leer(),hoy=fechaLocal();
+  const tarjeta=(t,k)=>{
+    const origen=Pendientes.origen('tarea',t,st),fijo=Pendientes.fijo('tarea',t),mover=(a,texto)=>'<button type="button" onclick="moveKanbanTask(pendienteDe(this),&quot;'+a+'&quot;)">'+texto+'</button>';
+    return '<div class="kanban-item" data-pendiente="'+esc(t.id)+'" data-area="'+esc(t.area||'')+'"><b>'+esc(t.title)+'</b>'+(t.area?'<small>'+esc(t.area)+'</small>':'')+(origen?'<small>'+esc(origen)+'</small>':'')
+      +(t.due?'<small>Fecha límite: '+esc(fmtD(t.due))+(k!=='done'&&t.due<hoy?' · <span class="vencido">Vencido</span>':'')+'</small>':'')+(t.details?'<small>'+esc(t.details)+'</small>':'')
+      +'<div class="kanban-actions">'+(k!=='todo'?mover('todo','← Por hacer'):'')+(k!=='doing'?mover('doing','En proceso'):'')+(k!=='done'?mover('done','Terminado')+'<button type="button" onclick="openReminderForKanbanTask(pendienteDe(this))">Programar aviso</button>':'')
+      +'<button type="button" onclick="openNotes(&quot;Kanban&quot;,this.closest(&quot;[data-area]&quot;).dataset.area)">Nota técnica</button>'+(fijo?'':'<button type="button" onclick="deleteKanbanTask(pendienteDe(this))">Eliminar</button>')+'</div>'+(fijo?'<small>Se elimina en Statistics</small>':'')+'</div>';
+  };
   Object.keys(cols).forEach(k=>{
     const subset=tasks.filter(t=>(t.status||'todo')===k);
-    cols[k].innerHTML=subset.length?subset.map(t=>'<div class="kanban-item"><b>'+esc(t.title)+'</b>'+(t.area?'<small>'+esc(t.area)+'</small>':'')+(t.due?'<small>Fecha límite: '+esc(fmtD(t.due))+'</small>':'')+(t.details?'<small>'+esc(t.details)+'</small>':'')+'<div class="kanban-actions">'+(k!=='todo'?'<button type="button" onclick="moveKanbanTask(&quot;'+esc(t.id)+'&quot;,&quot;todo&quot;)">← Por hacer</button>':'')+(k!=='doing'?'<button type="button" onclick="moveKanbanTask(&quot;'+esc(t.id)+'&quot;,&quot;doing&quot;)">En proceso</button>':'')+(k!=='done'?'<button type="button" onclick="moveKanbanTask(&quot;'+esc(t.id)+'&quot;,&quot;done&quot;)">Terminado</button><button type="button" onclick="openReminderForKanbanTask(&quot;'+esc(t.id)+'&quot;)">Programar aviso</button>':'')+'<button type="button" onclick="openNotes(&quot;Kanban&quot;,&quot;'+esc(t.area||'')+'&quot;)">Nota técnica</button><button type="button" onclick="deleteKanbanTask(&quot;'+esc(t.id)+'&quot;)">Eliminar</button></div></div>').join(''):'<div class="empty" style="font-size:12px;padding:10px 4px">Sin tareas</div>';
+    cols[k].innerHTML=subset.length?subset.map(t=>tarjeta(t,k)).join(''):'<div class="empty" style="font-size:12px;padding:10px 4px">Sin tareas</div>';
   });
 }

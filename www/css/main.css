@@ -1268,6 +1268,7 @@ input,select,textarea{border-color:var(--u-linea2)}
 /* Nube: tarjeta en Herramientas, renglón del Centro de Control y aviso de versión nueva. El color acompaña al texto, no lo sustituye. */
 .cc-nube{min-height:44px;margin:2px 0 -8px;padding:0;color:var(--u-gris);font-size:15px;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .cc-nube.mal{color:var(--u-aten)}
+.vencido{color:var(--u-aten);font-weight:700}
 .nube-nombre{margin:0;font-size:18px;font-weight:700}
 .nube-estado{margin:4px 0 12px;font-size:16px;font-weight:600;line-height:1.4}
 .nube-estado.bien{color:var(--u-bien)}

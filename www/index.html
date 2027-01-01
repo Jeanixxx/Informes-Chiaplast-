@@ -585,7 +585,7 @@
     <h1>Herramientas de MTTO</h1>
   </header>
   <div class="body">
-    <div class="card"><h2 style="margin-top:0">Sesión local</h2><p class="muted">Todo se guarda primero en este dispositivo. Si lo conecta a la nube, además se envía una copia de los preventivos y los recorridos.</p><button class="btn" style="width:100%;flex:none;background:#e0f3e8;color:#176b45" onclick="logout()">Cerrar uso local</button></div>
+    <div class="card"><h2 style="margin-top:0">Sesión local</h2><p class="muted">Todo se guarda primero en este dispositivo. Si lo conecta a la nube, además se envía una copia de los preventivos y los recorridos, y las tareas y los recordatorios van y vienen con Statistics. Los de Statistics llegan mientras la app está abierta; después suenan aunque esté cerrada.</p><button class="btn" style="width:100%;flex:none;background:#e0f3e8;color:#176b45" onclick="logout()">Cerrar uso local</button></div>
     <div class="card"><h2 style="margin-top:0">Respaldo</h2><p class="muted" id="respaldoEstado">Todavía no hay respaldo de este dispositivo.</p>
       <div class="reminder-actions"><button class="btn btn-p" id="respaldarBtn" type="button" onclick="respaldar()">Respaldar</button><button class="btn btn-s" id="restaurarBtn" type="button" onclick="$('respaldoArchivo').click()">Restaurar</button></div>
       <input id="respaldoArchivo" type="file" accept=".json,application/json" multiple style="display:none" onchange="elegirRespaldo(this)">
@@ -612,7 +612,7 @@
       <div id="nubeOpciones" hidden>
         <label class="nube-interruptor" for="nubeActiva"><span>Enviar a la nube</span><input id="nubeActiva" type="checkbox" role="switch" onchange="Envios.encender(this.checked)"></label>
         <div class="nube-antes" id="nubeAntes" hidden><p class="muted" id="nubeAntesTexto"></p><button class="btn btn-s" type="button" onclick="Envios.enviarAntes()">Enviar también lo de antes</button></div>
-        <div class="f"><span class="lbl" id="nubeAreasTitulo">Áreas que envía</span><div class="nombres" id="nubeAreas" role="group" aria-labelledby="nubeAreasTitulo"></div></div>
+        <div class="f"><span class="lbl" id="nubeAreasTitulo">Áreas de esta tablet</span><div class="nombres" id="nubeAreas" role="group" aria-labelledby="nubeAreasTitulo"></div><p class="muted">Envía lo de estas áreas y suena lo de estas áreas y lo de toda la planta.</p></div>
         <div class="reminder-actions"><button class="btn btn-p" id="nubeAhora" type="button" onclick="Envios.ahora()">Enviar ahora</button><button class="btn btn-s" type="button" onclick="Envios.desconectar()">Desconectar</button></div>
       </div>
     </div>
@@ -687,6 +687,8 @@
 <script src="js/preventivos.js"></script>
 <script src="js/nube-config.js"></script>
 <script src="js/nube.js"></script>
+<script src="js/pendientes-regla.js"></script>
+<script src="js/pendientes.js"></script>
 <script src="js/envios.js"></script>
 <script src="js/weekly.js"></script>
 <script src="js/plano-datos.js"></script>

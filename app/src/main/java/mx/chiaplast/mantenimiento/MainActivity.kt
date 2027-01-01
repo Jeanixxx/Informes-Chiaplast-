@@ -174,7 +174,8 @@ class MainActivity : AppCompatActivity() {
                 if (atMillis <= System.currentTimeMillis()) return "error"
                 val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
-                    runOnUiThread { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
+                    /* "callado": lo pide una lista que llegó de la nube; no se saca a la persona de donde está. */
+                    if (!item.optBoolean("callado")) runOnUiThread { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
                     return "permission_required"
                 }
                 ReminderScheduler.schedule(context, item, atMillis)

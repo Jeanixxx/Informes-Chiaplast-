@@ -1,16 +1,18 @@
-/* ===== Envíos a la nube: qué falta, cuándo se manda y la tarjeta «Nube» =====
+/* ===== Envíos a la nube: qué falta, cuándo se manda y se recibe, y la tarjeta «Nube» =====
    La tablet guarda primero aquí, como siempre. Después deja una copia en el buzón de la nube, que solo crece.
    Lo que falta no se anota: se calcula. Es todo lo que hay en la tablet menos las llaves que la nube ya confirmó, así que
    cerrar la app a la mitad nunca pierde un envío; repetirlo no duplica, porque cada renglón tiene una llave única.
    Las llaves confirmadas viven en una base propia que no va en el respaldo: «ok|dirección|llave» y «mal|dirección|llave»
    (las que la nube no aceptó). KEYS.nubeEnvio guarda desde cuándo se manda, el interruptor y las áreas.
+   Los cambios de pendientes son la excepción: cada uno se anota al hacerlo (pendientes.js) y se borra al confirmarse. Lo que
+   llega de Statistics es siempre la lista completa y se pide con la app a la vista; aquí solo se decide cuándo.
    Un fallo de la nube nunca enseña una alerta ni detiene nada: solo cambia el texto de estado. */
 const Envios=(()=>{
   const BASE={nombre:KEYS.idb.envios,almacen:'envios',id:'key'};
-  const TANDA=50,PESO=1e6,MINUTO=60000,SENAL=10*MINUTO,ESPERA_MAX=15,VERSION_CADA=6*60*MINUTO,RECORRIDO_DIAS=60;
+  const TANDA=50,PESO=1e6,MINUTO=60000,SENAL=10*MINUTO,ESPERA_MAX=15,VERSION_CADA=6*60*MINUTO,RECORRIDO_DIAS=60,LISTA=5*MINUTO;
   const PRE='preventivo-recorrido|',rango=p=>IDBKeyRange.bound(p,p+'\uffff');
   const nada=()=>({pendientes:[],antes:0,otras:0,sinFecha:0,malas:[]});
-  let listo=false,cuentas=null,resumen=null,enCurso=null,otraVez=null,enviando=false,falla='',fallos=0,proximo=0,ultimaSenal=0,tanda=TANDA,limpio=false,avisado=null,conectando=false;
+  let listo=false,cuentas=null,resumen=null,enCurso=null,otraVez=null,enviando=false,falla='',fallos=0,proximo=0,ultimaSenal=0,tanda=TANDA,limpio=false,avisado=null,conectando=false,ultimaLista=0,pedirLista=false,listaMal=false;
   const recorridos=new Map(),confirmadas=new Set();let rechazadas=[];
 
   /* ---------- Ajustes de esta tablet ---------- */
@@ -71,17 +73,19 @@ const Envios=(()=>{
   async function contar(){
     const a=ajustes(),r=nada();if(!a.url)return r;
     const ok='ok|'+a.url+'|',ya=new Set((await enBase('readonly',t=>t.getAllKeys(rango(ok)))).map(k=>k.slice(ok.length)));
+    const sueltos=Pendientes.porEnviar();
     /* Una que no se aceptó se vuelve a intentar con «Enviar ahora» o al cambiar de versión, no en cada vuelta. */
     const malas=new Map((await enBase('readonly',t=>t.getAll(rango('mal|'+a.url+'|')))).filter(x=>x.version===appVersion()).concat(rechazadas.filter(x=>x.url===a.url)).map(x=>[x.llave,x]));
-    (await dePreventivos()).concat(await deRecorridos()).forEach(x=>{
+    (await dePreventivos()).concat(await deRecorridos(),sueltos).forEach(x=>{
       if(ya.has(x.llave)||confirmadas.has(a.url+'|'+x.llave))return;
-      const bien=Registro.esFecha(x.fecha),area=!a.areas||a.areas.includes(x.area);
+      const bien=Registro.esFecha(x.fecha),area=!a.areas||a.areas.includes(x.area)||(x.clase==='pendiente'&&!x.area); // uno sin máquina es de toda la planta
       if(!a.antes&&x.cuando<a.desde){if(bien&&area)r.antes++}
       else if(!bien)r.sinFecha++;
       else if(!area)r.otras++;
       else if(malas.has(x.llave))r.malas.push(malas.get(x.llave));
       else r.pendientes.push(x);
     });
+    r.antes+=Pendientes.deAntes().length;
     r.pendientes.sort((p,q)=>p.orden<q.orden?-1:p.orden>q.orden?1:0);
     return r;
   }
@@ -98,9 +102,10 @@ const Envios=(()=>{
     const {url}=ajustes(),t=Date.now();envios.forEach(k=>confirmadas.add(url+'|'+k));rechazadas.push(...malas.map(m=>({...m,url})));
     /* Si no cabe, basta con la memoria: al volver a abrir se manda otra vez y la nube no lo repite. */
     await enBase('readwrite',s=>{
-      envios.forEach(llave=>{s.put({key:'ok|'+url+'|'+llave,llave,t});s.delete('mal|'+url+'|'+llave)});
+      envios.forEach(llave=>{if(!/^pendiente\|/.test(llave))s.put({key:'ok|'+url+'|'+llave,llave,t});s.delete('mal|'+url+'|'+llave)});
       malas.forEach(m=>s.put({key:'mal|'+url+'|'+m.llave,...m,t,version:appVersion()}));
     }).catch(()=>{});
+    Pendientes.confirmar(envios);
     if(envios.length)cambiar({ultimo:t});
   }
   async function mandarParte(parte){
@@ -120,16 +125,28 @@ const Envios=(()=>{
   }
   const sigue=()=>{const s=Nube.sesion();return !!s&&!s.vencida&&ajustes().encendida&&!respaldoOcupado};
   async function mandar(){
-    const cola=cuentas.pendientes.slice();
+    /* Sin saber si esta nube recibe pendientes, se quedan por enviar. */
+    const cola=cuentas.pendientes.filter(x=>x.clase!=='pendiente'||Pendientes.lista()===true);
     while(cola.length&&sigue()){
       const parte=[];let peso=0;
       while(cola.length&&parte.length<tanda&&peso<PESO){
         const x=cola.shift(),registro=await x.leer();if(!registro)continue;
         /* Una marca pudo cambiar desde que se contó: la llave sale de lo que de verdad va. */
-        parte.push({de:x.de,envio:{llave:x.clase==='preventivo'?llaveDe(registro):x.llave,clase:x.clase,fecha:registro.fecha,registro}});peso+=JSON.stringify(registro).length;
+        parte.push({de:x.de,envio:{llave:x.clase==='preventivo'?llaveDe(registro):x.llave,clase:x.clase,fecha:x.clase==='pendiente'?x.fecha:registro.fecha,registro}});peso+=JSON.stringify(registro).length;
       }
       if(!parte.length)break;
       try{await mandarParte(parte);tanda=TANDA}catch(e){if(e.tipo==='red'||e.tipo==='nube')tanda=Math.max(1,tanda>>1);throw e}
+    }
+  }
+  /* Una falla aquí no detiene lo que se envía: se dice en la tarjeta y se vuelve a pedir. */
+  async function traerLista(){
+    pedirLista=false;ultimaLista=Date.now();
+    try{Pendientes.recibir(await Nube.pendientes(ajustes().areas||CATALOGO.areas.map(x=>x.id)));listaMal=false}
+    catch(e){
+      if(e.tipo==='red'||e.tipo==='vencida'){pedirLista=true;throw e}
+      /* La nube todavía no la tiene, o la apagaron: no es una falla de la tablet. */
+      if(e.tipo==='sinBuzon'||/permission denied/i.test(e.detalle||'')){Pendientes.sinLista();listaMal=false}
+      else listaMal=Pendientes.lista()===true&&e.tipo!=='permiso';
     }
   }
   async function darSenal(){
@@ -157,10 +174,14 @@ const Envios=(()=>{
     cuentas=await contar();pintar();
     const ahora=Date.now(),s=Nube.sesion();if(!s||s.vencida||(!ya&&ahora<proximo))return;
     const a=ajustes(),faltan=a.encendida&&cuentas.pendientes.length>0,toca=manual||(ahora-ultimaSenal>=SENAL&&!document.hidden);
-    if(!faltan&&!toca)return;
+    const recibe=a.encendida&&(manual||pedirLista||(ahora-ultimaLista>=LISTA&&!document.hidden));
+    if(!faltan&&!toca&&!recibe)return;
     await conCandado(async()=>{
       try{
-        if(faltan){enviando=true;pintar();cuentas=await contar();await mandar()}
+        /* Primero se sabe si esta nube recibe pendientes; después, la lista se pide ya con lo enviado. */
+        const sabia=Pendientes.lista()!==undefined;if(recibe&&!sabia){await traerLista();cuentas=await contar()}
+        let envio=false;if(faltan){enviando=true;pintar();cuentas=await contar();envio=cuentas.pendientes.length>0;await mandar()}
+        if((recibe&&sabia)||envio&&a.encendida)await traerLista();
         if(toca||(faltan&&!cuentas.pendientes.length))await darSenal();
         falla='';fallos=0;proximo=0;
         await revisarVersion();
@@ -174,11 +195,12 @@ const Envios=(()=>{
   const olvidarMalas=()=>{rechazadas=[];return enBase('readwrite',t=>{t.delete(rango('mal|'+ajustes().url+'|'))}).catch(()=>{})};
   /* Algo se liberó, se marcó o se recorrió. Va después de lo que se está haciendo, nunca en medio. */
   const cambio=()=>{if(listo)setTimeout(()=>intentar({ya:true}),0)};
+  const volvio=()=>{pedirLista=true;Pendientes.anunciar();cambio()};
   async function arrancar(){
     const s=Nube.sesion();
     if(s&&!await Nube.permitida(s.url))Nube.olvidar(); // datos copiados de la app de trabajo a la de prueba, o de otra nube
-    listo=true;addEventListener('online',cambio);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)cambio()});
+    listo=true;pedirLista=true;addEventListener('online',volvio);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)volvio()});
     addEventListener('storage',e=>{if(e.key===KEYS.nube||e.key===KEYS.nubeEnvio)pintar()});
     setInterval(latido,MINUTO);pintar();await intentar({ya:true});
   }
@@ -247,6 +269,7 @@ const Envios=(()=>{
     $('nubeEstado').textContent=e.texto;$('nubeEstado').className='nube-estado'+(e.mal?' mal':e.bien?' bien':'');
     $('nubeActiva').checked=a.encendida;$('nubeAhora').disabled=!!s.vencida||!a.encendida||enviando;
     const c=cuentas||nada(),notas=[];
+    if(listaMal)notas.push('No se pudieron traer los pendientes de Statistics. Se intenta otra vez en unos minutos.');
     c.malas.slice(0,5).forEach(m=>notas.push('No se pudo enviar '+m.de+': '+enPalabras(m.motivo)+'.'));
     if(c.malas.length>5)notas.push('Y '+cuantos(c.malas.length-5,'más','más')+' que no se pudieron enviar.');
     if(c.otras)notas.push(cuantos(c.otras,'de otra área, guardado','de otras áreas, guardados')+' en la tablet, sin enviar.');
@@ -279,7 +302,8 @@ const Envios=(()=>{
       /* Vale la hora menor, la de la tablet o la de la nube: con el reloj adelantado, lo nuevo parecería de antes al corregirlo. */
       const nueva=ajustes().url!==url,horaNube=Date.parse(r.hora||'');
       if((nueva&&!cambiar({url,desde:new Date(Math.min(Date.now(),horaNube||Infinity)).toISOString(),encendida:true,antes:false,areas:null,ultimo:0,version:null}))||!Nube.guardar({...s,nombre:String(r.nombre||'')}))throw Nube.falla('lleno','No se guardó: el dispositivo está lleno. Libere espacio e intente otra vez.');
-      clave.value='';falla='';fallos=0;proximo=0;ultimaSenal=0;cuentas=null;toast('Tablet conectada: '+(r.nombre||correo)+'.');
+      if(nueva)Pendientes.otraNube();
+      clave.value='';pedirLista=true;falla='';fallos=0;proximo=0;ultimaSenal=0;cuentas=null;toast('Tablet conectada: '+(r.nombre||correo)+'.');
       intentar({ya:true});
     }catch(e){
       if(e.tipo!=='red'&&e.tipo!=='nube')clave.value='';
@@ -292,19 +316,19 @@ const Envios=(()=>{
     Nube.olvidar();cuentas=nada();falla='';$('nubeContrasena').value='';mensaje('');pintar();toast('Tablet desconectada de la nube.');
   }
   const noCupo=ok=>{if(!ok)toast('No se guardó el cambio: el dispositivo está lleno.');return ok};
-  function encender(si){if(noCupo(cambiar({encendida:si})))intentar({ya:true});pintar()}
+  function encender(si){if(noCupo(cambiar({encendida:si}))){pedirLista=pedirLista||si;intentar({ya:true})}pintar()}
   function area(id){
     const todas=CATALOGO.areas.map(x=>x.id),hoy=ajustes().areas||todas,quedan=todas.filter(x=>x===id?!hoy.includes(x):hoy.includes(x));
     if(!quedan.length){toast('Deje al menos un área. Para no enviar nada, apague el envío.');return}
-    if(noCupo(cambiar({areas:quedan.length===todas.length?null:quedan})))intentar({ya:true});pintar();
+    if(noCupo(cambiar({areas:quedan.length===todas.length?null:quedan}))){Pendientes.alarmas();intentar({ya:true})}pintar();
   }
   function enviarAntes(){
     const n=cuentas?cuentas.antes:0;if(!n)return;
-    if(!confirm('¿Enviar también lo de antes?\n\nSon '+cuantos(n,'registro','registros')+' de antes de conectar esta tablet. Una vez en la nube, desde aquí no se pueden quitar.'))return;
-    if(noCupo(cambiar({antes:true})))intentar({ya:true});
+    if(!confirm('¿Enviar también lo de antes?\n\nSon '+cuantos(n,'registro','registros')+' de antes de conectar esta tablet. Una vez en la nube, desde aquí no se pueden quitar los preventivos ni los recorridos.'))return;
+    if(noCupo(cambiar({antes:true})&&Pendientes.enviarAntes()))intentar({ya:true});
   }
   const ahora=()=>{const p=intentar({ya:true,manual:true});pintar();return p};
   function abrirTarjeta(){go('tools');$('nubeTarjeta').scrollIntoView({block:'start'})}
 
-  return {arrancar,cambio,latido,intentar,pintar,guardarRecorrido,loteEntregado,leerAviso,conectar,desconectar,encender,area,enviarAntes,ahora,actualizar,abrirTarjeta,cuentas:()=>cuentas};
+  return {ajustes,arrancar,cambio,latido,intentar,pintar,guardarRecorrido,loteEntregado,leerAviso,conectar,desconectar,encender,area,enviarAntes,ahora,actualizar,abrirTarjeta,cuentas:()=>cuentas};
 })();

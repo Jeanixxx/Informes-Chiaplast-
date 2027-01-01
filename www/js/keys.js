@@ -13,6 +13,8 @@ const KEYS={
   tabletKey:'mtto_tablet',notesWarned:'mtto_notas_avisadas',
   /* Sesión de la tablet en la nube (nunca la contraseña) y desde cuándo, qué áreas y si se envía. */
   nube:'mtto_nube',nubeEnvio:'mtto_nube_envio',
+  /* Cambios de pendientes sin confirmar y las alarmas que ya se le pidieron a Android. */
+  nubePendientes:'mtto_nube_pendientes',
  schemaVersion:'mtto_schema_version',
   idb:{partsPhotos:'chiaplast-parts-photos-v1',notes:'chiaplast-notes-v1',preventivos:'chiaplast-preventivos-v1',envios:'chiaplast-envios-v1'},
   /* Claves por área/máquina */
