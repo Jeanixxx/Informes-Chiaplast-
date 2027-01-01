@@ -46,7 +46,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     [...nube.tablets.values()][0].activa=false;await entrar(a);ok(/desactivada/.test(a.$('nubeError').textContent)&&!d.verLs().mtto_nube,'una tablet desactivada no se conecta');[...nube.tablets.values()][0].activa=true;
     await entrar(a);const s=JSON.parse(d.verLs().mtto_nube);ok(s.nombre==='Tablet DIM'&&a.$('nubeNombre').textContent==='Tablet DIM'&&estado(a)==='Todo enviado'&&corto(a)==='Todo enviado'&&!a.$('nubeCorto').hidden,'conectada: dice su nombre y que no falta nada');
     ok(!/clave-inventada/.test(JSON.stringify(d.verLs()))&&a.$('nubeContrasena').value==='','la contraseña no queda en ningún lado');
-    const t=[...nube.tablets.values()][0];igual([t.equipo,t.version,t.pendientes],['K7','1.5.0',0],'la señal lleva la clave de la tablet, la versión y cuántos faltan');
+    const t=[...nube.tablets.values()][0];igual([t.equipo,t.version,t.pendientes],['K7','1.6.0',0],'la señal lleva la clave de la tablet, la versión y cuántos faltan');
     a.$('nubeCorto').click();ok(a.scr()==='tools','el renglón del Centro de Control lleva a la tarjeta');ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
   });
 
@@ -59,7 +59,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     igual([e.length,e.map(x=>x.registro.id).sort()],[3,ids.slice().sort()],'vuelve la red: llegan 3, ni 2 ni 4');
     const deArchivo=JSON.parse(JSON.stringify((await a.ev('Preventivos.armarArchivo()')).registros)).map(({anteriores,...r})=>r);
     igual(e.map(x=>x.registro).sort((p,q)=>p.folio<q.folio?-1:1),deArchivo,'cada uno es el mismo registro que lleva el archivo para Statistics, sin «anteriores»');
-    igual(e.map(x=>[x.llave,x.fecha,x.equipo,x.version]),e.map(x=>['preventivo|'+x.registro.id+'|1|'+x.registro.modificado,'2027-01-05','K7','1.5.0']),'con su llave, fecha, clave de tablet y versión');
+    igual(e.map(x=>[x.llave,x.fecha,x.equipo,x.version]),e.map(x=>['preventivo|'+x.registro.id+'|1|'+x.registro.modificado,'2027-01-05','K7','1.6.0']),'con su llave, fecha, clave de tablet y versión');
     ok(/^Todo enviado, 10:4\d a\. m\.$/.test(estado(a)),'y lo dice con la hora: '+estado(a));
     const k=mandados(nube).length;await volver(a);a.ev('Envios.latido()');await termino(a);ok(mandados(nube).length===k,'después ya no manda nada');
     a.close();a=await abrir(d);await termino(a);ok(mandados(nube).length===k&&nube.envios.size===3,'ni al volver a abrir');ok([...nube.tablets.values()][0].pendientes===0,'al quedar en cero avisó 0');a.close();
@@ -218,7 +218,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     await a.ev(`(async()=>{const r=await Preventivos.leer('${gorda}',1);r.registro.observaciones='x'.repeat(310000);await Preventivos.pedir('readwrite',t=>{t.put(r)})})()`);a.close();a=await abrir(d);nube.cortada=false;await volver(a);
     ok(nube.envios.size===2&&estado(a)==='1 no se pudo enviar'&&/No se pudo enviar MTTO-2027-K7-00002: pesa demasiado\./.test(notas(a)),'llegan las otras 2 y dice cuál no y por qué: '+notas(a));
     const k=mandados(nube).length;await volver(a);a.ev('Envios.latido()');await termino(a);a.close();a=await abrir(d);await termino(a);ok(mandados(nube).length===k&&corto(a)==='1 no se pudo enviar','no la reintenta en bucle, ni al abrir');ok([...nube.tablets.values()][0].pendientes===1,'y la señal la cuenta como pendiente');
-    await a.ev('Envios.ahora()');ok(mandados(nube).length===k+1,'«Enviar ahora» sí la intenta una vez');a.close();a=await abrir(d,{version:'1.5.1'});await termino(a);ok(mandados(nube).length===k+2,'y una versión nueva de la app también');a.close();
+    await a.ev('Envios.ahora()');ok(mandados(nube).length===k+1,'«Enviar ahora» sí la intenta una vez');a.close();a=await abrir(d,{version:'1.6.1'});await termino(a);ok(mandados(nube).length===k+2,'y una versión nueva de la app también');a.close();
     /* Un carácter que la base no puede leer tira la petición completa */
     const m=nueva(),e=equipo(m);a=await abrir(e);await entrar(a);m.cortada=true;for(const x of ['BM-1','BM-2','BM-3','BM-4','BM-5'])await liberar(a,x);await termino(a);
     await a.ev(`(async()=>{const r=await Preventivos.leer(Preventivos.todos().find(x=>x.maquinaId==='DIM:BM-3').id,1);r.registro.comentarios='a\\u0000b';await Preventivos.pedir('readwrite',t=>{t.put(r)})})()`);m.cortada=false;await volver(a);
@@ -286,6 +286,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
   });
 
   await caso('P. Versión nueva',async()=>{
+    const abrir=(d,o={})=>boot(d,{now:AHORA,version:'1.5.0',...o});
     const nube=nueva(),d=equipo(nube),pub=(v,x={})=>{nube.archivos['informes-'+v+'.apk']='apk';nube.archivos['informes.json']=JSON.stringify({version:v,notas:'Trae mejoras',android:{archivo:'informes-'+v+'.apk'},...x})},pide=()=>nube.peticiones.filter(p=>/informes\.json/.test(p.ruta)).length,ve=a=>[...a.w.document.querySelectorAll('[data-version-nueva]')].map(x=>x.hidden?'':x.firstElementChild.textContent);
     let a=await abrir(d);await entrar(a);igual([ve(a),pide(),a.log.toasts.filter(x=>/versión/.test(x)).length],[['',''],1,0],'sin nada publicado, silencio');
     pub('1.6.0');await volver(a);ok(pide()===1,'no pregunta otra vez antes de 6 horas');a.close();a=await abrir(d,{now:'2027-01-05T17:00:00-06:00'});await termino(a);igual([pide(),ve(a)],[2,['Hay una versión nueva (1.6.0). Trae mejoras','Hay una versión nueva (1.6.0). Trae mejoras']],'a las 6 horas sí: lo dice en el Centro de Control y en Herramientas');a.close();

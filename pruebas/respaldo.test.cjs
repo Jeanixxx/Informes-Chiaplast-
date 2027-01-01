@@ -53,7 +53,7 @@ const clonar=async(dev)=>{ // copia exacta de la tablet
   ok(a.$('respaldoEstado').textContent.includes('Todavía no hay respaldo'),'antes del primer respaldo lo dice');
   const f=await respaldar(a);ok(!!f&&/^Respaldo_Informes_2026-12-31_\d{6}\.json$/.test(f.name),'el archivo queda en Descargas: '+f.name+' ('+f.b.length+' bytes)');
   ok(a.$('respaldoEstado').textContent==='Último respaldo: hoy.','queda la fecha del último respaldo');
-  ok(a.$('appVersion').textContent==='Versión 1.5.0','la versión está a la vista');
+  ok(a.$('appVersion').textContent==='Versión 1.6.0','la versión está a la vista');
   igual(await conteo(a),ca,'respaldar no cambia nada en el origen');
   const ea=await estado(a);
   const B=new Device(500),b=await boot(B,{now:AHORA});
@@ -155,9 +155,9 @@ const clonar=async(dev)=>{ // copia exacta de la tablet
   {const X=await clonar(A);X.ls={...A.ls,...a.dev.verLs()};const y=await reabrir(X,{now:'2027-01-08T11:00:00-06:00'});await y.sleep(700);
    ok(y.log.toasts.some(t=>/8 días sin respaldo/.test(t)),'a los 8 días avisa');y.ev("root('tools')");ok(/hace 8 días\. Haz uno nuevo/.test(y.$('respaldoEstado').textContent),'y lo dice en Herramientas');y.close();
    const z=await reabrir(X,{now:'2027-01-08T12:00:00-06:00'});await z.sleep(700);ok(!z.log.toasts.some(t=>/sin respaldo/.test(t)),'una vez al día, no en cada apertura');
-   z.close();const h=JSON.parse(X.ls.mtto_hist);X.ls.mtto_hist=JSON.stringify(h.slice(0,1));const w=await reabrir(X,{now:'2027-01-08T13:00:00-06:00',version:'1.6.0'});
+   z.close();const h=JSON.parse(X.ls.mtto_hist);X.ls.mtto_hist=JSON.stringify(h.slice(0,1));const w=await reabrir(X,{now:'2027-01-08T13:00:00-06:00',version:'1.7.0'});
    ok(w.log.alerts.some(t=>/Folios del historial: 3 antes, 1 ahora/.test(t)),'si tras actualizar faltan folios, lo dice');w.close();
-   const v=await reabrir(X,{now:'2027-01-08T14:00:00-06:00',version:'1.6.0'});ok(!v.log.alerts.length,'y no lo repite');v.close()}
+   const v=await reabrir(X,{now:'2027-01-08T14:00:00-06:00',version:'1.7.0'});ok(!v.log.alerts.length,'y no lo repite');v.close()}
 
   /* 6. Guion de rescate, pegado en una app sin los métodos nuevos */
   {const y=await boot(await clonar(D),{now:AHORA,viejo:true});const antes=await estado(y),fotos=[...y.dev.evidencia.keys()].length,cl=y.dev.verLs();

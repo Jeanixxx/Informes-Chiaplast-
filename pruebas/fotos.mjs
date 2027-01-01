@@ -48,7 +48,20 @@ for (const [tam, width, height, colorScheme] of [['tel', 412, 892, 'light'], ['t
     await tarjeta('nube-3-por-enviar'); await ya("root('menu')"); await foto('inicio-3-por-enviar');
     nube.cortada = false; nube.archivos['informes.json'] = JSON.stringify({ version: '9.0.0', notas: 'Ejemplo de aviso.', android: { archivo: 'informes-9.0.0.apk' } }); await ya('Envios.ahora()');
     await tarjeta('nube-todo-enviado'); await ya("root('menu')"); await foto('inicio-todo-enviado');
-    await ya("(async()=>{APP_INFO.version='1.5.0';const a=JSON.parse(localStorage.getItem('mtto_nube_envio'));localStorage.setItem('mtto_nube_envio',JSON.stringify({...a,version:null}));await Envios.ahora()})()"); await foto('inicio-version-nueva'); s6.close();
+    /* Etapa 7: Kanban y Recordatorios con pendientes de Statistics. */
+    if (await p.evaluate(() => { try { return !!(0, eval)('Pendientes'); } catch { return false; } })) {
+      const dia = n => p.evaluate(k => (0, eval)('fechaLocal')(Date.now() + k * 864e5), n), de = { owner: '', details: '', createdAt: new Date().toISOString() };
+      nube.poner('tarea', { ...de, id: 'f1', title: 'Cambiar banda de la descarga', machine: 'BM-2', machineLabel: 'DIM · BM-2', due: await dia(3), owner: 'Técnico 1', details: 'La banda nueva está en el almacén.', status: 'todo' });
+      nube.poner('tarea', { ...de, id: 'f2', title: 'Pintar líneas del pasillo', machine: '', machineLabel: 'General', due: await dia(-1), owner: 'Técnico 2', status: 'doing' });
+      nube.poner('recordatorio', { ...de, id: 'f3', title: 'Engrasar chumaceras', machine: 'BSL-3', machineLabel: 'BSL · BSL-3', date: await dia(1), time: '09:30', owner: 'Técnico 1', done: false });
+      nube.poner('recordatorio', { ...de, id: 'f4', title: 'Revisar extintores', machine: '', machineLabel: 'General', date: await dia(2), time: '', details: 'Los de las dos naves.', done: false });
+      nube.poner('recordatorio', { ...de, id: 'f5', title: 'Pedir aceite', machine: '', machineLabel: 'General', date: await dia(-1), time: '12:00', done: false });
+      await ya("(async()=>{root('kanban');$('kanbanTitle').value='Pedir tornillos M8';$('kanbanArea').value='DIM · BM-1';addKanbanTask()})()"); await ya('Envios.ahora()'); await foto('pendientes-llegaron');
+      for (const x of ['kanbanTodo', 'kanbanDoing']) { await ya(`$('${x}').scrollIntoView({block:'center'})`); await foto('kanban-statistics-' + x.slice(6).toLowerCase()); }
+      await ya("root('reminders');$('reminderList').scrollIntoView()"); await foto('recordatorios-statistics'); await ya("$('reminderList').lastElementChild.scrollIntoView()"); await foto('recordatorios-statistics-fin');
+      await tarjeta('nube-areas'); await ya("$('nubeAreas').scrollIntoView({block:'center'})"); await foto('nube-areas-abajo');
+    }
+    await ya("(async()=>{APP_INFO.version='1.6.0';const a=JSON.parse(localStorage.getItem('mtto_nube_envio'));localStorage.setItem('mtto_nube_envio',JSON.stringify({...a,version:null}));await Envios.ahora()})()"); await foto('inicio-version-nueva'); s6.close();
   }
   await c.close();
 }

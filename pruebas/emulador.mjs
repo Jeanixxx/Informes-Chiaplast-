@@ -23,8 +23,8 @@ async function permisos(p) {
   await espera(1500);
 }
 const cerrar = p => adb('shell', 'am', 'force-stop', p);
-async function abrir(p) {
-  adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity');
+async function abrir(p, extra = []) {
+  adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity', ...extra);
   let porque = '';
   for (let i = 0; i < 60; i++) {
     await espera(500); if (i === 16 || i === 36) {
@@ -89,7 +89,7 @@ const alarmas = p => (intenta('shell', 'dumpsys', 'alarm').match(new RegExp(`RTC
 const cargar = async (a, texto, nombre = 'r.json') => { await a.ev('window.__p=[];1'); for (let i = 0; i < texto.length; i += 1 << 20) await a.ev(`__p.push(${JSON.stringify(texto.slice(i, i + (1 << 20)))}),1`); return a.ev(`(async()=>{root('tools');await elegirRespaldo({files:[new File(__p,${JSON.stringify(nombre)})],value:''});return $('respaldoDetalle').textContent})()`); };
 const esperaMenu = async a => { for (let i = 0; i < 120; i++) { await espera(250); try { if (await a.ev("document.querySelector('.screen.active').id==='menu'&&!window.__antes")) return; } catch {} } throw new Error('no volvió al menú'); };
 
-/* Etapa 6. La nube es nube-simulada.mjs, en esta misma computadora: el emulador la ve como su propio localhost con «adb reverse». */
+/* Etapas 6 y 7. La nube es nube-simulada.mjs, en esta misma computadora: el emulador la ve como su propio localhost con «adb reverse». */
 async function parteNube() {
   const PUERTO = 54321, nube = crearNube(); nube.cuenta('tablet@ejemplo.mx', 'inventada', 'Tablet CAM'); const servidor = await servir(nube, PUERTO);
   const proyecto = /https:\/\/([a-z0-9]{20})\./.exec(readFileSync('app/src/release/assets/www/js/nube-config.js', 'utf8'))[1], adentro = apk => execFileSync('unzip', ['-p', apk], { maxBuffer: 1 << 29 }).includes(proyecto);
@@ -137,7 +137,32 @@ async function parteNube() {
   await p.ev(VIGILAR); await p.ev("(async()=>{const c=document.createElement('canvas');c.width=c.height=40;const f=c.toDataURL('image/jpeg');await resizeNoteImage(await (await fetch(f)).blob());preventivePhotos.before=[f];const i=new Image();i.src=f;await i.decode();await respaldar()})()");
   await p.ev(LLENAR('BK-7')); await p.ev("(()=>{document.querySelector('#releaseFinal input[value=both]').checked=true})()"); await p.ev('send()'); ok(descargasDe(/^BK7-.*\.(pdf|xlsx)$/).length === 2 && descargasDe(/^Respaldo_Informes/).length === 1, 'Excel, PDF y respaldo salen igual');
   const w = await p.ev('JSON.stringify(__v)'); ok(w === '[]', 'la regla de contenido no estorba a nada de la app: ' + w);
-  ok(!leer(descargasDe(/^Respaldo_Informes/)[0]).includes('refresco-'), 'el respaldo no lleva la sesión'); ok(!/mx\.chiaplast/.test(intenta('shell', 'logcat', '-b', 'crash', '-d')), 'la app no se cerró por un error');
+  ok(!leer(descargasDe(/^Respaldo_Informes/)[0]).includes('refresco-'), 'el respaldo no lleva la sesión');
+
+  /* Etapa 7. Un recordatorio puesto en la computadora suena en la tablet con la app cerrada. La hora es la de la tablet. */
+  const TITULO = 'Aviso de la computadora', avisos = () => intenta('shell', 'dumpsys', 'notification', '--noredact'), activas = () => intenta('shell', 'cmd', 'notification', 'list');
+  const clave = [...'pc-1'].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0); // como id.hashCode() de Kotlin
+  const cuando = JSON.parse(await p.ev("(()=>{const d=new Date(Date.now()+150000);d.setSeconds(0,0);return JSON.stringify({fecha:fechaLocal(d),hora:pad(d.getHours())+':'+pad(d.getMinutes()),faltan:d-Date.now()})})()")), toca = Date.now() + cuando.faltan;
+  const puesto = { id: 'pc-1', title: TITULO, machine: 'BK-1', machineLabel: 'CAM · BK-1', date: cuando.fecha, time: cuando.hora, owner: 'Técnico 1', details: '', done: false, createdAt: new Date().toISOString() }, fila = nube.poner('recordatorio', puesto);
+  nube.poner('tarea', { id: 'pc-2', title: 'Tarea de la computadora', machine: '', machineLabel: 'General', due: await p.ev('fechaLocal(Date.now()+2*864e5)'), owner: '', details: '', status: 'todo', createdAt: new Date().toISOString() });
+  const habia = alarmas(P); await p.ev("root('menu')"); await p.ev('Envios.ahora()');
+  ok(await p.ev(`loadReminders().some(r=>r.text==='${TITULO}')`) && await hasta(async () => alarmas(P) >= habia + 2, 15), 'el recordatorio y la tarea llegan y quedan programados en Android: ' + alarmas(P) + ' alarmas');
+  ok([...nube.tablets.values()][0].pendientes_en, 'la nube sabe que la tablet ya los pidió');
+  await espera(4000); ok(!avisos().includes(TITULO), 'todavía no suena'); p.cerrar();
+  /* Cerrada como la cierra Android por falta de memoria: sin «forzar cierre», que sí borraría sus alarmas. */
+  adb('shell', 'input', 'keyevent', 'HOME'); await espera(1500); intenta('shell', 'am', 'kill', P); await espera(1000); if (intenta('shell', 'pidof', P)) intenta('shell', `run-as ${P} kill -9 ${p.pid}`); await espera(1500);
+  const viva = intenta('shell', 'pidof', P); info((viva ? 'Android la volvió a levantar, pid ' + viva : 'la app está cerrada') + ', faltan ' + Math.round((toca - Date.now()) / 1000) + ' s');
+  const sono = await hasta(async () => avisos().includes(TITULO), Math.ceil((toca - Date.now()) / 1000) + 90), tarde = Math.round((Date.now() - toca) / 1000);
+  ok(sono && tarde > -5, (viva ? 'con la app matada' : 'con la app cerrada') + ', la notificación sale a su hora (' + tarde + ' s después)');
+  intenta('shell', 'cmd', 'statusbar', 'expand-notifications'); await espera(1500); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/aviso.png']); intenta('shell', 'cmd', 'statusbar', 'collapse'); await espera(800);
+  /* Se toca la notificación de la tarea con la app cerrada: abre en ella */
+  p = await abrir(P, ['--es', 'open_reminder_id', 'tarea:pc-2']); ok(await hasta(async () => await p.ev("(document.querySelector('.screen.active')||{}).id") === 'kanban', 20), 'tocar la notificación con la app cerrada abre Kanban en esa tarea');
+  /* Se atiende en la computadora */
+  const estaba = activas().includes('|' + clave + '|'); nube.poner('recordatorio', { ...puesto, done: true }, { id: fila }); await p.ev('Envios.ahora()');
+  ok(await p.ev(`loadReminders().find(r=>r.text==='${TITULO}').status`) === 'done', 'atendido en la computadora, aquí también');
+  if (estaba) ok(await hasta(async () => !activas().includes('|' + clave + '|'), 10), 'y su notificación se quita sola'); else info('no se pudo leer la lista de notificaciones: falta ver si se quita sola');
+  await p.ev("root('reminders')"); await espera(800); ok(/De Statistics · Responsable: Técnico 1/.test(await p.ev("$('reminderList').textContent")), 'Recordatorios dice de dónde vino y quién es el responsable');
+ ok(!/mx\.chiaplast/.test(intenta('shell', 'logcat', '-b', 'crash', '-d')), 'la app no se cerró por un error');
   p.cerrar();
 }
 
@@ -167,7 +192,7 @@ try {
   /* 4. La de prueba se instala al lado y la reconoce */
   adb('install', prueba); await permisos(P); let p = await abrir(P); await p.lista();
   await p.ev("root('tools')"); const otra = await p.ev("$('otraApp').textContent"); ok(/firma distinta/i.test(otra), 'la de prueba se instala al lado y reconoce a la de hoy: ' + otra);
-  ok(/1\.5\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
+  ok(/1\.6\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
 
   if (!CABLE) {
   /* 5. Restaurar el rescate */
@@ -224,7 +249,7 @@ try {
 
   /* 10. Actualizar encima con la misma firma */
   const previo = await p.ev(LEER); await espera(6000); p.cerrar(); adb('install', '-r', siguiente); p = await abrir(P); await p.lista(); await p.ev("root('tools')");
-  ok(/1\.5\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
+  ok(/1\.6\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
   ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor');
 
   /* 10b. Etapa 2: el historial abre también los Excel, cada folio el suyo */
