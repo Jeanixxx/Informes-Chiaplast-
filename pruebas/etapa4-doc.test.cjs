@@ -82,7 +82,7 @@ const aviso='Lista de este equipo por confirmar: deje vacío lo que no aplica.';
     igual([v('Zona 1'),v('Zona 2'),v('Zona 3'),v('Soplador 1'),v('ESTADO DE LOS RODILLOS'),v('ESTADO DE LAS CHUMACERAS'),v('ESTADO DE LOS SELLOS Y CONEXIONES')],['Sin dato','180.5 °C · Sin dato','Sin dato · 0 A','Sin revisar','Falla','Sin revisar','OK'],'Excel: «Sin dato» y «Sin revisar»');
     ok(!/(^|\n) °C|·  A/.test(x.texto)&&p.includes('Sin revisar')&&p.includes('Sin dato')&&!p.includes('( \xb0C'),'ni Excel ni PDF llevan unidades sin número');
     ok(a.log.confirms.some(c=>/FALLA/.test(c[0]))&&a.json('mtto_kanban').length===1,'la falla marcada sigue ofreciendo su tarea');
-    igual(js(a,'puntosEnFalla()'),['ESTADO DE LOS RODILLOS'],'y lo vacío no cuenta como falla');ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
+    igual(a.json('mtto_kanban')[0].details.split('\n').filter(x=>/^En falla/.test(x)),['En falla: ESTADO DE LOS RODILLOS'],'y lo vacío no cuenta como falla');ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
   });
 
   await caso('3. Una observación basta; una extrusora no cambia',async()=>{

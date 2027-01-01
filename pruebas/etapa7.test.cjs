@@ -293,5 +293,21 @@ const restaurar=async(d,b)=>{let c=await abrir(d);c.ev("root('tools')");await c.
     const js=fs.readdirSync(path.join(__dirname,'..','www','js')).filter(f=>!/^(kanban|reminders|pendientes|keys|respaldo|respaldo-nucleo)\.js$/.test(f)).map(f=>fs.readFileSync(path.join(__dirname,'..','www','js',f),'utf8')).join('\n');ok(!/KEYS\.(kanban|reminders)\b|mtto_(kanban|reminders)/.test(js),'nadie más escribe esas dos listas');ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
   });
 
+  await caso('O. Después de un recorrido no se ofrece volver a editar; las órdenes viejas siguen guardadas',async()=>{
+    const orden={id:'vieja',title:'Lubricar chumaceras',area:'DIM',code:'DIM',machine:'BD-1',maquinaId:'DIM:BD-1',details:'',period:'day',startDate:'2026-10-20',endDate:'2026-10-20',status:'pending',createdAt:1,completedAt:null},d=new Device();d.ls={mtto_tablet:'K7',mtto_schema_version:'2',mtto_preventive_calendar:JSON.stringify([orden])};
+    const a=await abrir(d),boton=()=>[...a.w.document.querySelectorAll('#done button')].find(b=>b.textContent==='Volver a editar reporte'),hist=()=>a.json('mtto_hist').map(x=>x.k+x.folio.slice(-2)+(x.revision||'')).join();
+    const captura=maq=>{a.ev("startWorkflow('daily')");a.ev(`DailyBatch.area='DIM';DailyBatch.code='DIM';selectDailyMachine('${maq}','DIM')`);a.fill();a.click('Revisar reporte')};
+    const preventivo=async()=>{await a.prev('DIM','BM-1');a.fill();a.toRelease();a.fmt('pdf');await a.release()};
+    captura('BM-2');captura('BM-3');a.click('Terminar y guardar');await a.sleep(60);
+    ok(a.scr()==='done'&&boton().hidden&&/Reporte diario generado/.test(a.$('rTitle').textContent),'el recorrido termina sin ese botón');
+    a.w.history.back();await a.sleep(30);ok(a.scr()==='menu'&&a.json('mtto_hist').length===1,'con Atrás tampoco se regresa a una captura en blanco ni sale otro folio');
+    await preventivo();ok(a.scr()==='done'&&!boton().hidden,'el preventivo sí lo tiene');
+    a.click('Volver a editar reporte');ok(a.scr()==='form'&&a.ev('Runtime.machine')==='BM-1','y abre su formulario');a.set('obs','corregido');a.toRelease();await a.release();
+    ok(a.json('mtto_hist').length===2&&a.json('mtto_hist')[0].revision===2&&!boton().hidden,'mismo folio, revisión 2: '+hist());a.click('Volver al menú');
+    captura('BM-5');a.click('Terminar y guardar');await a.sleep(60);ok(a.scr()==='done'&&boton().hidden,'y el siguiente recorrido otra vez no');a.click('Volver al menú');
+    igual(a.json('mtto_preventive_calendar'),[orden],'una orden del calendario anterior sigue guardada');const b=await respaldo(a);ok(b.includes('Lubricar chumaceras'),'y va en el respaldo');
+    ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
+  });
+
   console.log('\n'+n+' comprobaciones, '+mal+' fallas');process.exit(mal?1:0);
 })().catch(e=>{console.error(e);process.exit(1)});

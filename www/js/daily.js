@@ -130,7 +130,7 @@ async function finishDailyBatch(skipConfirm=false){
     const baseName=['LOTE',areas,fechaLocal().replaceAll('-',''),folio].join('-');
     const ids=[...new Set(DailyBatch.reports.flatMap(maquinasDe))];
     const results=await generateExports(batchExcelRows(folio),baseName,selectedExport('batchExportChoice'),null,ids);
-    showDone(results,'Reporte diario generado');
+    showDone(results,'Reporte diario generado',{recorrido:true});
     addRecent({id:folio,folio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:'Diario ('+DailyBatch.reports.length+' máquinas)',maquinaIds:ids,w:new Date().toLocaleDateString('es-MX'),k:'daily'});
     /* Antes de vaciar el lote: desde aquí ya está entregado, aunque la app se cierre. */
     try{await Envios.guardarRecorrido(DailyBatch.reports,folio)}catch(e){alert('El reporte salió, pero el recorrido no se guardó en la tablet: no se va a enviar a la nube.\n\nHaga un respaldo en Herramientas y libere espacio.')}

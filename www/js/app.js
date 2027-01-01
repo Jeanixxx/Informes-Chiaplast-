@@ -4,9 +4,10 @@ document.querySelectorAll('.screen:not(.splash):not(.login) .bar').forEach(b=>{c
 const AppState={session:false,user:'',settings:{},history:[]};
 const Runtime={area:'',code:'',checkType:'preventive',workflow:'preventive',rows:[],machine:'',batchMode:false,release:{status:'in_progress',machineStatus:'',comments:''}};
 const LastExports=[];
-/* aviso: no salió como se esperaba (no liberada); sin palomita ni verde. */
-function showDone(results,title,aviso){
-  $('done').classList.toggle('is-aviso',!!aviso);$('done').querySelector('.tick').textContent=aviso?'!':'✓';
+/* aviso: no salió como se esperaba (no liberada); sin palomita ni verde. recorrido: ya se entregó, no hay formulario que volver a abrir. */
+function showDone(results,title,{aviso=false,recorrido=false}={}){
+  $('editarReporteBtn').hidden=recorrido;
+  $('done').classList.toggle('is-aviso',aviso);$('done').querySelector('.tick').textContent=aviso?'!':'✓';
   $('rFile').textContent=results.map(r=>r.name).join(' · ');
   $('rTitle').textContent=title;
   const saved=results.some(r=>r.mode==='android-saved');
@@ -62,7 +63,6 @@ updateDashboardClock();setInterval(updateDashboardClock,30000);
 function openReminders(){go('reminders')}
 function openNotes(area,machine){$('noteArea').value=area||'General';$('noteMachine').value=machine||'';go('notes')}
 function openNoteForCurrentContext(){openNotes(Runtime.area||'General',Runtime.machine||'')}
-function puntosEnFalla(){return (Runtime.rows||[]).filter(r=>!r[2]&&!/^(Observaciones|Comentarios)/.test(r[0])&&/^(FALLA|NO)$/i.test(String(r[1]||'').trim())).map(r=>r[0])}
 function quiereSeguimiento(fallas){return !!fallas.length&&window.confirm('Se detectó un punto marcado como FALLA/NO. ¿Deseas crear una tarea de seguimiento en Kanban?')}
 function openKanbanForCurrentContext(){
   const machine=Runtime.machine||Runtime.area||'';
@@ -323,13 +323,10 @@ function review(){
     go('dailyBatch');toast('Máquina agregada.');return;
   }
   $('sum').innerHTML=rows.map(r=>{if(r[2])return '<div class="h2">'+esc(r[0])+'</div>';const failure=/^(NO|FALLA|EN PARO)$/i.test(String(r[1]||'').trim());return '<div class="row'+(failure?' row-failure':'')+'"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'}).join('');
-  const corrige=!isDaily()&&Preventivos.ver(Runtime.captura);
+  const corrige=Preventivos.ver(Runtime.captura);
   currentReportFolio=corrige?corrige.folio:'MTTO-…';currentReportRevision=corrige?corrige.p||corrige.revision+1:1;$('fn').textContent=fileName();currentReportFolio='';currentReportRevision=1;
-  $('confirmActionBtn').textContent=isDaily()?'Generar reporte':'Marcar listo para liberación';
-  $('dailyExportChoice').hidden=!isDaily();
   go('confirm');
 }
-function confirmReportAction(){if(isDaily())send();else markReadyForRelease()}
 function renderReleaseSummary(){
  const box=$('releaseSummary');if(!box)return;
  const rows=(Runtime.rows||[]).slice(1).filter(r=>r[2]!==5);
@@ -347,7 +344,6 @@ function cambiarResultado(){
 }
 function updateReleaseField(){Runtime.release=Runtime.release||{status:'awaiting_release',machineStatus:'',comments:''};Runtime.release.machineStatus=$('releaseMachineStatus').value;Runtime.release.comments=$('releaseComments').value;saveDraft();pintarLiberar()}
 function markReadyForRelease(){
- if(isDaily())return send();
  Runtime.avisoFirmas=false;
  Runtime.release=Runtime.release||{};Runtime.release.status='awaiting_release';Runtime.release.machineStatus=Runtime.release.machineStatus||'';Runtime.release.comments=Runtime.release.comments||'';
  saveDraft();renderReleaseSummary();syncReleaseFields();renderSavedPreventiveDrafts();renderSavedPreventiveDraftCount();
@@ -470,7 +466,7 @@ const getRecent=()=>historialCrudo().filter(r=>r&&typeof r==='object');
 function filterReportHistory(){renderRecent()}
 function editGeneratedReport(){
  /* Al liberar se borró lo guardado de esta máquina. Si corrige algo, el borrador nuevo lleva otra vez refacciones y fotos. */
- if(!isDaily())Runtime.reponer=true;
+ Runtime.reponer=true;
  show('form');toast('Puede modificar el reporte y volver a generarlo.')}
 function openHistoryReport(id){
  const r=getRecent().find(x=>x.id===id||x.folio===id);

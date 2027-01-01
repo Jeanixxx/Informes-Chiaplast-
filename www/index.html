@@ -320,19 +320,11 @@
     <div class="card confirm-card">
       <div id="sum" class="confirm-summary"></div>
       <div class="fname"><span>Archivo</span><b id="fn"></b></div>
-      <div class="f confirm-format" id="dailyExportChoice" hidden>
-        <span class="lbl">Formato de exportación del chequeo diario</span>
-        <div class="export-choice" role="radiogroup" aria-label="Formato de exportación">
-          <label><input type="radio" name="exportChoice" value="pdf"> PDF</label>
-          <label><input type="radio" name="exportChoice" value="excel" checked> Excel</label>
-          <label><input type="radio" name="exportChoice" value="both"> Ambos</label>
-        </div>
-      </div>
     </div>
   </div>
   <div class="dock confirm-dock">
     <button class="btn btn-s" onclick="history.back()">Editar etapa 1</button>
-    <button class="btn btn-p" id="confirmActionBtn" onclick="confirmReportAction()">Marcar listo para liberación</button>
+    <button class="btn btn-p" onclick="markReadyForRelease()">Marcar listo para liberación</button>
   </div>
 </section>
 
@@ -408,7 +400,7 @@
     <div class="card done-file-card"><span>ARCHIVO GENERADO</span><div id="rFile"></div></div>
     <div id="shareBtns" class="done-share-actions"></div>
     <div class="done-primary-actions">
-      <button class="btn btn-s" type="button" onclick="editGeneratedReport()">Volver a editar reporte</button>
+      <button id="editarReporteBtn" class="btn btn-s" type="button" onclick="editGeneratedReport()">Volver a editar reporte</button>
       <button class="btn btn-p" type="button" onclick="finish()">Volver al menú</button>
     </div>
   </div>

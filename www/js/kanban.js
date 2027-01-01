@@ -11,7 +11,7 @@ function guardarTarea(tasks,machine,details,aviso){
 }
 /* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez, aunque
    ya esté terminada: esa solo se vuelve a abrir si las fallas son otras. */
-function crearSeguimiento(origen,fallas,folio,nota,de={area:Runtime.area,code:Runtime.code,machine:Runtime.machine}){
+function crearSeguimiento(origen,fallas,folio,nota,de){
   const tasks=loadKanban(),machine=de.machine||de.area||'',ya=tareaAbierta(tasks,origen)||tasks.find(t=>t.origen===origen&&!t.noLiberada);
   const enFalla='En falla: '+fallas.join(', '),details=['Folio '+folio,enFalla,nota].filter(Boolean).join('\n');
   if(ya&&ya.status==='done'&&String(ya.details||'').split('\n').includes(enFalla)){toast('La tarea de seguimiento de esa falla ya está terminada.');return}

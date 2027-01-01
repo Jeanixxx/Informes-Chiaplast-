@@ -116,9 +116,8 @@ function apartarFolio(folio){store.set(KEYS.folioYear,folio.split('-')[1]);store
 function currentFolio(){const f=folioLibre();apartarFolio(f);return f}
 function singleReportDoc(rows,extraMeta,sinLiberar){
   const sp=splitReportRows(rows);
-  const title=isDaily()?'REPORTE DE CHEQUEO DIARIO':'REPORTE DE MANTENIMIENTO PREVENTIVO';
   const folio=currentReportFolio||currentFolio();
-  return[[title,'',3],...(sinLiberar?[['Liberación','NO LIBERADA',2]]:[]),['Folio',folio,2],...(currentReportRevision>1?[['Revisión','Revisión '+currentReportRevision,2]]:[]),...sp.meta,...(extraMeta||[]).map(m=>[m[0],m[1],2]),['Campo / componente','Resultado / valor',4],...sp.body.map(r=>[r[0],r[1]||'—',r[2]])];
+  return[['REPORTE DE MANTENIMIENTO PREVENTIVO','',3],...(sinLiberar?[['Liberación','NO LIBERADA',2]]:[]),['Folio',folio,2],...(currentReportRevision>1?[['Revisión','Revisión '+currentReportRevision,2]]:[]),...sp.meta,...(extraMeta||[]).map(m=>[m[0],m[1],2]),['Campo / componente','Resultado / valor',4],...sp.body.map(r=>[r[0],r[1]||'—',r[2]])];
 }
 function batchExcelRows(folio){
   const rows=[['REPORTE DE CHEQUEO DIARIO','',3],...(folio?[['Folio',folio,2]]:[]),['Fecha de generación',new Date().toLocaleString('es-MX'),2],['Total de informes',String(DailyBatch.reports.length),2]];
@@ -431,25 +430,12 @@ async function generateExports(rows,baseName,choice,sig,ids=[]){
   return results;
 }
 async function send(){
-  const b=$('sendBtn')||$('confirmActionBtn');b.disabled=true;currentReportFolio='';currentReportRevision=1;
+  const b=$('sendBtn');b.disabled=true;currentReportFolio='';currentReportRevision=1;
   try{
     b.innerHTML='<span class="spin"></span>Generando…';
-    if(isDaily())await generarDiario();
-    else{
-      if(!$('releaseMachineStatus').value){$('releaseMachineStatus').focus();throw new Error('Indica cómo funciona la máquina en la línea antes de liberar.')}
-      if(!await Preventivos.liberar())return;
-    }
+    if(!$('releaseMachineStatus').value){$('releaseMachineStatus').focus();throw new Error('Indica cómo funciona la máquina en la línea antes de liberar.')}
+    if(!await Preventivos.liberar())return;
     renderSavedPreventiveDraftCount();buzz([20,50,20]);history.replaceState({s:'done'},'');show('done');
   }catch(e){const m=e&&e.message||'No se pudo generar el archivo.';if(/^No se (liberó|guardó|pudo abrir)/.test(m))alert(m);else toast(m);buzz([30,40,30])}
-  finally{b.disabled=false;b.textContent=isDaily()?'Generar reporte':textoLiberar()}
-}
-async function generarDiario(){
-  const fallas=puntosEnFalla(),conTarea=quiereSeguimiento(fallas);
-  currentReportFolio=currentFolio();
-  const exportRows=singleReportDoc(await resolveReportEvidence(Runtime.rows.slice(1)),[]);
-  const results=await generateExports(exportRows,fileName(),selectedExport('exportChoice'),null,maquinasDe({code:Runtime.code,machine:Runtime.machine}));
-  showDone(results,'Reporte generado');
-  addRecent({id:currentReportFolio,folio:currentReportFolio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:Runtime.area,m:Runtime.machine||'',maquinaId:maquinaId(Runtime.code,Runtime.machine),w:fmtD($('d').value)+' '+$('t').value,k:Runtime.checkType,rows:exportRows});
-  if(conTarea)crearSeguimiento(Runtime.captura,fallas,currentReportFolio,$('obs').value.trim());
-  store.del(draftStorageKey());
+  finally{b.disabled=false;b.textContent=textoLiberar()}
 }

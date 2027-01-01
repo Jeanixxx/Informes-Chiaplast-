@@ -192,7 +192,7 @@ const Preventivos=(()=>{
     /* Lo que está en pantalla es ya lo liberado: si se corrige, el borrador nuevo lleva otra vez refacciones y fotos. */
     Runtime.reponer=true;
     Envios.cambio();
-    showDone(results,sinLiberar?'Cerrado como no liberada':registro.revision>1&&!igual?'Revisión '+registro.revision+' generada':'Reporte generado',sinLiberar);
+    showDone(results,sinLiberar?'Cerrado como no liberada':registro.revision>1&&!igual?'Revisión '+registro.revision+' generada':'Reporte generado',{aviso:sinLiberar});
     if(sinLiberar&&pendienteNoLiberada(registro.id))$('rMsg').textContent+='. El pendiente quedó en Kanban';
     if(registro.tipo==='correctivo')$('rMsg').textContent+='. Es correctivo: no cuenta como preventivo del mes.';
     return true;
