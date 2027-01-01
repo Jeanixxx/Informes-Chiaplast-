@@ -59,7 +59,9 @@ async function conectar(url, pid) {
   const tocar = async sel => { const c = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`); await espera(400); await mandar('Input.synthesizeTapGesture', { x: Math.round(c[0]), y: Math.round(c[1]) }); };
   return { ev, tocar, avisos, lista, pid, cerrar: () => ws.close() };
 }
-const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion)/.test(k))o[k]=localStorage.getItem(k)}
+/* La clave de la tablet y los avisos ya dados son de cada equipo: no viajan en el respaldo. */
+const distinto = (a, b) => { const x = JSON.parse(a), y = JSON.parse(b), r = []; const ver = (m, n, q) => { for (const k of new Set([...Object.keys(m || {}), ...Object.keys(n || {})])) if (JSON.stringify((m || {})[k]) !== JSON.stringify((n || {})[k])) r.push(q + k) }; ver(x, y, ''); return r.join(', ') };
+const LEER = `(async()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^mtto_(session|user|sidebar|ultimo|respaldo|conteo|restauracion|tablet$|notas_avisadas$)/.test(k))o[k]=localStorage.getItem(k)}
   const b=(n,s)=>new Promise((ok,mal)=>{const r=indexedDB.open(n,1);r.onsuccess=()=>{const q=r.result.transaction(s).objectStore(s).getAll();q.onsuccess=()=>{r.result.close();ok(q.result)}};r.onerror=()=>mal(r.error)});
   const orden=x=>Object.fromEntries(Object.entries(x).sort());return JSON.stringify([orden(o),await b('chiaplast-parts-photos-v1','photos'),await b('chiaplast-notes-v1','notes')])})()`;
 const SEMBRAR = marca => `(async()=>{const h=new Date().toISOString();
@@ -115,7 +117,7 @@ try {
   const vista = await cargar(p, rescateListo); ok(/Folios del historial0 aquí · 3 en el archivo/.test(vista), 'enseña los conteos antes de restaurar: ' + vista.slice(0, 160));
   await p.ev('window.__antes=1;restaurar();1'); await esperaMenu(p); await espera(1500);
   ok(p.avisos.some(x => /Respaldo restaurado/.test(x)), 'avisa que terminó');
-  ok(await p.ev(LEER) === origen, 'mismos datos que en la app de hoy, letra por letra');
+  { const l = await p.ev(LEER); if (l !== origen) info('cambió: ' + distinto(origen, l)); ok(l === origen, 'mismos datos que en la app de hoy, letra por letra'); }
   ok(suma(P, 'evidence_1700000000001.jpg') === suma(T, 'evidence_1700000000001.jpg') && suma(P, 'evidence_1700000000001.jpg').length === 64, 'misma foto de 4 MB, byte por byte');
   ok(alarmas(P) >= 1, 'el recordatorio quedó programado en la app nueva');
 
@@ -180,7 +182,7 @@ try {
   adb('shell', 'input', 'keyevent', 'HOME'); await espera(1000); adb('shell', 'am', 'kill', T);
   const tar = execFileSync('adb', ['exec-out', `run-as ${T} tar -c app_webview files`], { maxBuffer: 1 << 29 }); writeFileSync('/tmp/copia.tar', tar); info('copia por cable: ' + (tar.length / 1e6).toFixed(1) + ' MB');
   cerrar(P); adb('push', '/tmp/copia.tar', '/data/local/tmp/chiaplast-copia.tar'); adb('shell', 'run-as', P, 'rm', '-rf', 'app_webview', 'files'); adb('shell', 'run-as', P, 'tar', 'xf', '/data/local/tmp/chiaplast-copia.tar');
-  p = await abrir(P); await p.lista(); ok(await p.ev(LEER) === origen, 'la copia directa abre en la de prueba con los mismos datos'); ok(suma(P, 'evidence_1700000000001.jpg') === suma(T, 'evidence_1700000000001.jpg'), 'y la misma foto'); p.cerrar();
+  p = await abrir(P); await p.lista(); { const l = await p.ev(LEER); if (l !== origen) info('cambió: ' + distinto(origen, l)); ok(l === origen, 'la copia directa abre en la de prueba con los mismos datos'); } ok(suma(P, 'evidence_1700000000001.jpg') === suma(T, 'evidence_1700000000001.jpg'), 'y la misma foto'); p.cerrar();
   }
 
   /* 12. La app de hoy quedó intacta, y la final abre en un equipo limpio */
