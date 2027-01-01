@@ -91,10 +91,11 @@ const esperaMenu = async a => { for (let i = 0; i < 120; i++) { await espera(250
 
 /* Etapa 6. La nube es nube-simulada.mjs, en esta misma computadora: el emulador la ve como su propio localhost con «adb reverse». */
 async function parteNube() {
-  const PUERTO = 54321, nube = crearNube(); nube.cuenta('tablet@ejemplo.mx', 'inventada', 'Tablet CAM'); await servir(nube, PUERTO);
+  const PUERTO = 54321, nube = crearNube(); nube.cuenta('tablet@ejemplo.mx', 'inventada', 'Tablet CAM'); const servidor = await servir(nube, PUERTO);
   const proyecto = /https:\/\/([a-z0-9]{20})\./.exec(readFileSync('app/src/release/assets/www/js/nube-config.js', 'utf8'))[1], adentro = apk => execFileSync('unzip', ['-p', apk], { maxBuffer: 1 << 29 }).includes(proyecto);
   ok(!adentro(prueba) && adentro(final), 'el APK de prueba no trae la dirección de la nube de trabajo; el final sí');
-  const cable = si => si ? adb('reverse', 'tcp:' + PUERTO, 'tcp:' + PUERTO) : intenta('reverse', '--remove', 'tcp:' + PUERTO);
+  // Quitar el cable no corta una conexión que ya estaba abierta: sin cerrarla, lo primero que se libera «sin red» sí sale.
+  const cable = si => { if (si) adb('reverse', 'tcp:' + PUERTO, 'tcp:' + PUERTO); else { adb('reverse', '--remove', 'tcp:' + PUERTO); servidor.closeAllConnections(); } };
   const avion = si => { adb('shell', 'cmd', 'connectivity', 'airplane-mode', si ? 'enable' : 'disable'); return intenta('shell', 'settings', 'get', 'global', 'airplane_mode_on'); };
   const corto = () => p.ev("$('nubeCorto').textContent"), hasta = async (f, seg) => { const t = Date.now(); while (Date.now() - t < seg * 1000) { if (await f()) return Math.round((Date.now() - t) / 1000) + ' s'; await espera(500); } return ''; };
   const liberar = async maq => { await p.ev(LLENAR(maq)); await p.ev('send()'); ok(await p.ev("document.querySelector('.screen.active').id") === 'done', 'liberada ' + maq); await p.ev('finish()'); };
@@ -119,7 +120,7 @@ async function parteNube() {
   /* Sin red: avión y sin cable. Tres preventivos, Android mata la app y vuelve la red. */
   info('modo avión: ' + avion(true)); cable(false); await espera(3000); info('navigator.onLine en avión: ' + await p.ev('navigator.onLine'));
   for (const m of ['BK-1', 'BK-2', 'BK-3']) await liberar(m);
-  ok(await hasta(async () => await corto() === '3 por enviar', 20), 'sin red, los 3 quedan por enviar: ' + await corto()); ok(!nube.envios.size, 'y la nube no tiene nada');
+  ok(await hasta(async () => await corto() === '3 por enviar', 20), 'sin red, los 3 quedan por enviar: ' + await corto() + ', ' + nube.envios.size + ' en la nube'); ok(!nube.envios.size, 'y la nube no tiene nada');
   await espera(9000); await matar(); await p.ev(VIGILAR); ok(await hasta(async () => await corto() === '3 por enviar', 20), 'matada y vuelta a abrir, siguen los 3');
   cable(true); info('modo avión: ' + avion(false)); const tardo = await hasta(async () => nube.envios.size >= 3, 200); ok(tardo, 'vuelve la red y se mandan solos, sin tocar nada, en ' + tardo);
   ok(await hasta(async () => await corto() === 'Todo enviado', 30), 'la app dice «Todo enviado»'); await espera(3000);
