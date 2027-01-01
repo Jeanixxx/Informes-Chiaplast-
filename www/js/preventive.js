@@ -320,9 +320,11 @@ async function pmExportCsv(){
     toast(mode==='android-saved'?'CSV guardado en Descargas/Chiaplast':'CSV exportado.');
   }catch(e){toast(e&&e.message?e.message:'No se pudo exportar el CSV.')}
 }
+/* En la casilla no cabe la palabra completa; el nombre entero va en el título. */
+const corto=t=>t.replace('FLEJADORA','FLEJ.').replace('ELEVADOR','ELEV.').replace('FUELLADORA','FUELL.');
 function pmCellHtml(zone,m){
   const id=zone+':'+m.key,rec=PMBoard.data[id];
-  return '<button type="button" class="pm-cell'+(rec?' is-done':'')+(m.short.length>=9&&m.short.indexOf(' ')<0?' is-long':'')+'" data-id="'+esc(id)+'" aria-pressed="'+(rec?'true':'false')+'" title="'+esc(m.name)+'">'+esc(m.short)+'<small>'+(rec?esc(fmtD(rec.d).slice(0,5)):'')+'</small></button>';
+  return '<button type="button" class="pm-cell'+(rec?' is-done':'')+(corto(m.short).length>=9&&corto(m.short).indexOf(' ')<0?' is-long':'')+'" data-id="'+esc(id)+'" aria-pressed="'+(rec?'true':'false')+'" title="'+esc(m.name)+'" aria-label="'+esc(m.name)+'">'+esc(corto(m.short))+'<small>'+(rec?esc(fmtD(rec.d).slice(0,5)):'')+'</small></button>';
 }
 function pmZoneStats(code){
   const items=PM_ITEMS.filter(i=>i.zone===code);

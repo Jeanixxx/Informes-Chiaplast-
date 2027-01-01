@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { chromium } from 'playwright';
 const [, , www, prefijo] = process.argv, TIPO = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
-const s = createServer(async (q, r) => { try { const n = q.url.split('?')[0]; r.writeHead(200, { 'content-type': TIPO[extname(n)] || 'application/octet-stream' }); r.end(await readFile(join(www, n))); } catch { r.writeHead(404).end(); } }).listen(0);
+const s = createServer(async (q, r) => { try { const n = q.url.split('?')[0], x = await readFile(join(www, n)); r.writeHead(200, { 'content-type': TIPO[extname(n)] || 'application/octet-stream' }); r.end(x); } catch { r.writeHead(404).end(); } }).listen(0);
 await new Promise(r => s.once('listening', r));
 const b = await chromium.launch({ args: ['--no-sandbox'] });
 for (const [tam, width, height, colorScheme] of [['tel', 412, 892, 'light'], ['tab', 1280, 800, 'light'], ['oscuro', 412, 892, 'dark']]) {
