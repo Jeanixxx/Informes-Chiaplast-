@@ -96,10 +96,10 @@ async function elegirRespaldo(input){
   try{
     const r=await revisarRespaldo(archivos),aqui=N.contar(await N.leerTodo());
     respaldoListo=r;
-    const viejas=r.datos.notas.filter(n=>!(Date.now()-n.created<30*DIA_MS)).length;
+    const viejas=r.datos.notas.filter(n=>!n.conservar&&!(Date.now()-n.created<30*DIA_MS)).length;
     respaldoDetalle('<p class="muted"><b>Respaldo del '+esc(new Date(r.inicio.creado).toLocaleString('es-MX',{dateStyle:'long',timeStyle:'short'}))+'</b>, versión '+esc(r.inicio.version||'—')+'.</p>'
       +conteoHtml(r.conteo,aqui)
-      +(viejas?'<p class="muted">'+viejas+' nota(s) ya pasaron sus 30 días. La app las quitará, como siempre.</p>':'')
+      +(viejas?'<p class="muted">'+viejas+' nota(s) ya pasaron sus 30 días. La app avisará tres días antes de quitarlas; con «Conservar» se quedan.</p>':'')
       +'<p class="muted">Lo que hay en este dispositivo se cambia por lo del archivo. Antes se guarda una copia en Descargas/Chiaplast.</p>'
       +'<div class="reminder-actions"><button class="btn btn-p" type="button" onclick="restaurar()">Restaurar este respaldo</button><button class="btn btn-s" type="button" onclick="cancelarRestaurar()">Cancelar</button></div>');
   }catch(e){respaldoDetalle('<p class="muted">'+esc(e&&e.message||RESPALDO_MALO)+'</p>');toast('No se cambió nada.')}

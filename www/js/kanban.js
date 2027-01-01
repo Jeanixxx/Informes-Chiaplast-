@@ -4,7 +4,7 @@ function loadKanban(){try{const a=JSON.parse(store.get(kanbanKey(),'[]'));return
 function saveKanban(a){return store.set(kanbanKey(),JSON.stringify(a))}
 /* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez. */
 function crearSeguimiento(fallas,folio){
-  const tasks=loadKanban(),machine=Runtime.machine||Runtime.area||'',origen=[Runtime.code,machine,$('d').value].join('|');
+  const tasks=loadKanban(),machine=Runtime.machine||Runtime.area||'',origen=Runtime.captura;
   const details=['Folio '+folio,'En falla: '+fallas.join(', '),$('obs').value.trim()].filter(Boolean).join('\n');
   const ya=tasks.find(t=>t.origen===origen&&(t.status||'todo')!=='done');
   if(ya)ya.details=details;

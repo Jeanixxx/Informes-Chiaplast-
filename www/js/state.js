@@ -5,8 +5,17 @@ const FLOWS={
   daily:{checkType:'daily',workflow:'daily',release:{status:'in_progress',machineStatus:'',comments:''}},
   preventive:{checkType:'preventive',workflow:'preventive',release:{status:'in_progress',machineStatus:'',comments:''}}
 };
+/* Lo que está escrito en el formulario. Si se sale por el menú y se regresa con Atrás, el formulario sigue en pantalla
+   y tiene que volver con su máquina: sin esto lo escrito quedaba sin dueño o en la máquina equivocada. */
+let Captura=null;
+function retomarCaptura(){
+  if(!Captura)return false;
+  if(!Captura.viva){Object.assign(Runtime,Captura.runtime);DailyBatch.editIndex=Captura.editIndex;DailyBatch.area=Runtime.area;DailyBatch.machine=Runtime.batchMode?Runtime.machine:'';Captura.viva=true}
+  return true;
+}
 function resetRuntime(flow,ctx={}){
-  Object.assign(Runtime,{area:'',code:'',machine:'',rows:[],batchMode:false},FLOWS[flow]||FLOWS.preventive,ctx);
+  if(Captura&&Captura.viva){Captura.runtime={...Runtime};Captura.editIndex=DailyBatch.editIndex;Captura.viva=false}
+  Object.assign(Runtime,{area:'',code:'',machine:'',rows:[],batchMode:false},FLOWS[flow]||FLOWS.preventive,{release:{...FLOWS.preventive.release},firmado:'',avisoFirmas:false,reponer:false},ctx);
   DailyBatch.editIndex=-1;
   if(flow!=='daily')DailyBatch.machine='';
 }
@@ -22,7 +31,7 @@ function getFormState(){
     updated:Date.now(),fields:{},choices:{},ext:extState(),signatures:{},photos:{},release:Runtime.release||{status:'in_progress',machineStatus:'',comments:''}};
   FORM_FIELDS.text.forEach(id=>{const el=$(id);if(el&&!(daily&&FORM_FIELDS.pmOnly.includes(id)))s.fields[id]=el.value});
   FORM_FIELDS.choice.forEach(id=>{s.choices[id]=$(id).dataset.v||''});
-  if(!daily){s.signatures={ccm:Signatures.ccm.hex,responsable:Signatures.responsable.hex,production:Signatures.production.hex};s.firmado=Runtime.firmado||''}
+  if(!daily){s.captura=Runtime.captura;s.signatures={ccm:Signatures.ccm.hex,responsable:Signatures.responsable.hex,production:Signatures.production.hex};s.firmado=Runtime.firmado||''}
   return s;
 }
 
@@ -35,7 +44,7 @@ function setFormState(s){
     x.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===v))});
   extLoad(s.ext||{});
   restoreSignature('ccm',sg.ccm||'');restoreSignature('responsable',sg.responsable||'');restoreSignature('production',sg.production||'');
-  Runtime.firmado=s.firmado||'';
+  Runtime.firmado=s.firmado||'';Runtime.captura=s.captura||Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   Signatures.ccm.name=($('ccmName').value||'').trim();Signatures.responsable.name=($('respSigName').value||'').trim();Signatures.production.name=($('productionName').value||'').trim();
 }
 

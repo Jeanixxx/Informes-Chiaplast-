@@ -58,7 +58,7 @@ const botonRevisar=a=>[...a.w.document.querySelectorAll('#form button')].find(b=
     // por la lista de máquinas, sin pasar por «Continuar»; Android mata la app a media captura
     const d2=new Device(),c=await abrir(d2,'2026-12-30T10:00:00-06:00');diario(c,'CAM','BK-3');c.w.document.querySelectorAll('#ext .seg')[0].children[1].click();c.close();
     const e=await abrir(d2,'2026-12-30T11:00:00-06:00');diario(e,'CAM','BK-3');ok(e.w.document.querySelector('#ext .seg').dataset.v==='Falla','si Android cierra la app, al tocar la máquina sigue el punto marcado');e.close();
-    const f=await abrir(d2,'2026-12-31T08:00:00-06:00',{answers:[false]});diario(f,'CAM','BK-3');
+    const f=await abrir(d2,'2026-12-31T08:00:00-06:00',{answers:[false,true]});diario(f,'CAM','BK-3');
     ok(f.log.confirms.some(x=>/30\/12\/2026/.test(x[0]))&&f.w.document.querySelector('#ext .seg').dataset.v==='','si es de otro día pregunta antes, y se puede empezar de nuevo');f.close();
     // editar una ya agregada y dejarla a medias no la duplica
     const d3=new Device(),g=await abrir(d3,'2026-12-30T10:00:00-06:00');diario(g,'CAM','BK-3');g.fill();botonRevisar(g).click();
@@ -167,6 +167,59 @@ const botonRevisar=a=>[...a.w.document.querySelectorAll('#form button')].find(b=
     ok(/EXT1/.test(d.descargas.at(-1).name)&&/CAM/.test(d.descargas.at(-1).name),'con dos áreas lleva las dos: '+d.descargas.at(-1).name);
     a.ev('openSpecialWorks()');a.set('specialArea','CAM');a.ev('specialAreaChanged()');a.set('specialMachine','BK-1');const t=a.w.document.querySelector('[data-special-key="activitiesToDo"]');t.value='Alinear';a.ev('specialSavePending()');await a.sleep(80);
     ok(/20270105/.test(d.descargas.at(-1).name),'el trabajo especial también lleva la fecha de hoy: '+d.descargas.at(-1).name);a.close();
+  });
+
+  await caso('Revisión. Salir por el menú y regresar con Atrás',async()=>{
+    const d=new Device(),a=await abrir(d,'2026-12-30T10:00:00-06:00'),atras=async()=>{a.w.history.back();await a.sleep(40)};
+    diario(a,'CAM','BK-3');a.set('obs','parte 1');a.ev("startWorkflow('daily')");await atras();a.set('obs','parte 1 y 2');
+    a.fill();a.set('obs','parte 1 y 2');botonRevisar(a).click();
+    ok(a.json('mtto_daily_batch').length===1&&a.json('mtto_daily_batch')[0].machine==='BK-3'&&fila(a.json('mtto_daily_batch')[0],'Observaciones')[1]==='parte 1 y 2','el recorrido sigue siendo de BK-3');
+    await atras();ok(a.scr()==='dailyBatch','después de agregarla, Atrás no abre un formato vacío');
+    await a.prev('DIM','BM-1');a.fill();a.toRelease();a.ev("startWorkflow('preventive')");await atras();a.sign('ccmSigPad');await a.release();
+    const h=historial(a)[0];ok(h.m==='BM-1'&&/^BM1-DIM-/.test(h.files[0].name)&&!(a.json('mtto_preventive_drafts')||[]).length,'un preventivo también: '+h.files[0].name);
+    await a.prev('DIM','BM-2');a.set('pmObservations','p1');a.ev("startWorkflow('preventive')");a.click(/^CAM/);await atras();await atras();a.set('pmObservations','p1 p2');
+    ok((a.json('mtto_preventive_drafts')||[]).map(x=>x.machine).join()==='BM-2','lo escrito al volver queda en BM-2 y en ninguna otra');
+    a.fill();a.toRelease();a.sign('ccmSigPad');a.answers=[false];await atras();await atras();await a.sleep(20);
+    ok(a.scr()==='releaseFinal'&&a.ev('Signatures.ccm.hex').length>0,'con firmas, regresar con Atrás también pregunta antes');a.close();
+  });
+
+  await caso('Revisión. El recorrido no pierde ni confunde máquinas',async()=>{
+    const d=new Device(),a=await abrir(d,'2026-12-30T10:00:00-06:00'),atras=async()=>{a.w.history.back();await a.sleep(40)};
+    for(const m of ['BK-1','BK-2','BK-3']){diario(a,'CAM',m);a.fill();botonRevisar(a).click()}
+    a.ev('editDailyReport(1)');await atras();a.ev('removeDailyReport(0)');await atras();
+    if(a.scr()!=='form'){a.ev('editDailyReport(0)')}
+    a.set('obs','corregida');botonRevisar(a).click();ok(a.json('mtto_daily_batch').map(x=>x.machine).join()==='BK-2,BK-3','editar una, quitar otra y seguir: quedan BK-2 y BK-3');
+    a.ev('editDailyReport(1)');a.click('Guardar y cerrar');ok(!a.ev('dailyOpenDrafts().length'),'abrir para editar y cerrar sin cambios no deja nada a medias');
+    a.ev('editDailyReport(1)');a.set('obs','BIEN');a.click('Guardar y cerrar');a.answers=[false];await a.ev('finishDailyBatch()');
+    ok(!d.descargas.length&&a.log.confirms.some(x=>/Sin terminar: BK-3/.test(x[0])),'antes de generar avisa cuál falta terminar');
+    a.click('Continuar');botonRevisar(a).click();await a.ev('finishDailyBatch()');ok(d.descargas.length===1&&/BIEN/.test(texto(d.descargas[0].b)),'y al terminarla, el archivo lleva lo corregido');
+    const mano=(t)=>{a.ev("startWorkflow('daily')");a.click(/^CAM/);a.set('customMachine',t);a.ev('chooseCustomDailyMachine()')};
+    mano('Bomba.1');a.set('obs','FUGA');a.click('Guardar y cerrar');mano('Bomba 1');ok(a.$('obs').value==='','«Bomba.1» y «Bomba 1» no comparten lo capturado');a.set('obs','otra');a.click('Guardar y cerrar');
+    ok(a.ev('dailyOpenDrafts()').map(x=>x.s.machine+'='+x.s.fields.obs).sort().join()==='Bomba 1=otra,Bomba.1=FUGA','y las dos quedan en la lista');
+    diario(a,'DIM','BM-1');a.set('obs','x');a.click('Guardar y cerrar');a.ev("startWorkflow('daily')");a.click(/^CAM/);a.ev("go('dailyArea')");a.ev("resumeDailyDraft(dailyOpenDrafts().find(x=>x.s.machine==='BM-1').key)");a.ev("selectDailyMachine('BK-4','CAM')");
+    ok(a.ev('Runtime.area')==='CAM','al cambiar de área la máquina lleva la suya');a.close();
+    const d2=new Device(),b=await abrir(d2,'2026-12-30T10:00:00-06:00');diario(b,'CAM','BK-3');b.set('obs','parte1');const SP=b.w.Storage.prototype,o=SP.setItem;SP.setItem=function(){throw new Error('lleno')};b.set('obs','parte1 y 2');b.click('Guardar y cerrar');
+    ok(b.scr()==='form'&&b.log.alerts.some(x=>/No se guardó/.test(x))&&!b.log.toasts.some(x=>/^Guardado/.test(x)),'con la memoria llena dice «No se guardó» y no cierra');
+    b.fill();botonRevisar(b).click();ok(b.scr()==='form'&&!b.ev('DailyBatch.reports.length'),'y tampoco dice que la agregó');SP.setItem=o;b.close();
+    const d3=new Device(),c=await abrir(d3,'2026-12-30T22:00:00-06:00');diario(c,'CAM','BK-3');c.set('obs','turno de noche');c.close();
+    const e=await abrir(d3,'2026-12-31T00:10:00-06:00',{answers:[false,false]});diario(e,'CAM','BK-3');ok(e.scr()==='dailyMachine'&&e.ev('dailyOpenDrafts().length')===1,'pasada la medianoche, un toque equivocado no borra lo capturado');e.close();
+  });
+
+  await caso('Revisión. Tareas, folios y correcciones',async()=>{
+    const d=new Device(),a=await abrir(d,'2026-12-31T10:00:00-06:00');
+    await a.prev('DIM','BM-1');a.fill();a.w.document.querySelectorAll('#ext .seg')[0].children[1].click();a.toRelease();await a.release();a.ev("moveKanbanTask(loadKanban()[0].id,'doing')");a.click('Volver al menú');
+    await a.prev('DIM','BM-1');a.fill();a.w.document.querySelectorAll('#ext .seg')[3].children[1].click();a.set('obs','No');a.toRelease();await a.release();
+    const t=a.json('mtto_kanban');ok(t.length===2&&/00001/.test(t[0].details)&&/00002/.test(t[1].details),'otra falla de la misma máquina el mismo día es otra tarea; la primera queda como estaba');
+    ok(!/falla:.*Observaciones/.test(t[1].details),'una observación que dice «No» no cuenta como punto en falla');
+    a.click('Volver a editar reporte');a.set('d','2026-12-30');a.toRelease();await a.release();ok(a.json('mtto_kanban').length===2,'corregir la fecha del reporte no repite la tarea');a.click('Volver al menú');
+    // corregir un reporte ya generado y cerrar a la mitad
+    await a.prev('DIM','BM-2');a.fill();const q=a.w.document.querySelector('.parts-row');q.children[0].value='Banda';q.children[1].value='1';q.children[1].dispatchEvent(new a.w.Event('input'));a.click('Tomar foto antes');await a.lastPhoto;a.toRelease();a.sign('ccmSigPad');await a.release();
+    a.click('Volver a editar reporte');a.click('Guardar y cerrar');await a.sleep(80);a.close();
+    const b=await abrir(d,'2026-12-31T11:00:00-06:00');b.ev('openPreventiveDrafts()');b.click(/^Continuar/);await b.sleep(80);
+    ok(b.ev('readParts()').length===1&&b.ev('preventivePhotos.before.length')===1&&b.ev('Signatures.ccm.hex').length>0&&!b.log.alerts.length,'«Volver a editar» y cerrar conserva refacción, foto y firma, sin avisos falsos');b.close();
+    const d2=new Device(),c=await abrir(d2,'2026-12-31T10:00:00-06:00');const uno=async()=>{await c.prev('DIM','BM-1');c.fill();c.toRelease();await c.release();c.click('Volver al menú')};
+    await uno();c.setNow('2020-01-01T10:00:00-06:00');await uno();c.setNow('2026-12-31T11:00:00-06:00');await uno();
+    ok(new Set(historial(c).map(x=>x.folio)).size===3&&!d2.descargas.some(x=>/\(1\)/.test(x.name)),'si el reloj salta de año y regresa, los folios no se repiten: '+historial(c).map(x=>x.folio).join(' '));c.close();
   });
 
   console.log('\n'+n+' comprobaciones, '+mal+' fallas');process.exit(mal?1:0);

@@ -19,7 +19,7 @@ function borrarFirmas(){
 }
 function revisarFirmas(){if(Runtime.firmado&&hayFirmas()&&Runtime.firmado!==huellaFirmada())borrarFirmas()}
 /* Fotos: no están en la huella porque cargan después que el formulario. */
-function cambioFoto(){if(!isDaily()&&hayFirmas()){borrarFirmas();saveDraft()}}
+function cambioFoto(){if(isDaily())return;if(hayFirmas())borrarFirmas();else if(!Runtime.reponer)return;saveDraft()}
 /* true si se puede seguir a editar. */
 function avisarFirmas(){
   if(!hayFirmas())return true;

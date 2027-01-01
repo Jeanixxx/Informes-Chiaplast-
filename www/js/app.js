@@ -78,7 +78,7 @@ function openPreventiveCalendar(){
 }
 function openNotes(area,machine){$('noteArea').value=area||'General';$('noteMachine').value=machine||'';go('notes')}
 function openNoteForCurrentContext(){openNotes(Runtime.area||'General',Runtime.machine||'')}
-function puntosEnFalla(){return (Runtime.rows||[]).filter(r=>!r[2]&&/^(FALLA|NO)$/i.test(String(r[1]||'').trim())).map(r=>r[0])}
+function puntosEnFalla(){return (Runtime.rows||[]).filter(r=>!r[2]&&!/^(Observaciones|Comentarios)/.test(r[0])&&/^(FALLA|NO)$/i.test(String(r[1]||'').trim())).map(r=>r[0])}
 function quiereSeguimiento(fallas){return !!fallas.length&&window.confirm('Se detectó un punto marcado como FALLA/NO. ¿Deseas crear una tarea de seguimiento en Kanban?')}
 function openKanbanForCurrentContext(){
   const machine=Runtime.machine||Runtime.area||'';
@@ -163,6 +163,11 @@ addEventListener('popstate',e=>{
   const s=e.state&&e.state.s;
   if(!s||s==='splash'||s==='login'){ if(isIn()) show('menu'); return; }
   if(s==='done'){ show('menu'); return; }
+  if(['form','confirm','releaseFinal'].includes(s)){
+    /* Ya se agregó al recorrido o ya se terminó: no hay nada que seguir llenando. */
+    if(!retomarCaptura()){root(DailyBatch.active&&DailyBatch.reports.length?'dailyBatch':'menu');return}
+    if(s==='form'&&!isDaily()&&!Runtime.avisoFirmas&&!avisarFirmas()){go('releaseFinal');return}
+  }
   show(s);
 });
 const isIn=()=>AppState.session || store.get(KEYS.session,'false')==='true';
@@ -234,14 +239,20 @@ function startCheck(kind){
     $('obs').value='';
     $('gType').dataset.v='';$('gStatus').dataset.v='ENTREGADO';
     ['gType','gStatus'].forEach(id=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===$(id).dataset.v)));
-    extLoad({});Runtime.retomado=loadDailyOpenDraft();
+    extLoad({});Runtime.retomado=loadDailyOpenDraft();Runtime.inicial=contenidoDiario();
   }else loadDraft();
+  Captura={viva:true};
   updateDowntimeTotal();
   go('form');buzz(10);
   return evidenceReady;
 }
 const isDaily=()=>Runtime.checkType==='daily';
-const draftStorageKey=()=>KEYS.draft(isDaily(),Runtime.code,Runtime.machine||Runtime.area);
+/* Una máquina escrita a mano lleva además una huella de su nombre: «Bomba.1» y «Bomba 1» no comparten borrador. */
+const draftStorageKey=()=>{
+  const n=Runtime.machine||Runtime.area,k=KEYS.draft(isDaily(),Runtime.code,n),db=MACHINE_DB[Runtime.code];
+  if(!isDaily()||(db&&db.machines.includes(n)))return k;
+  let h=0;for(let i=0;i<n.length;i++)h=Math.imul(h,31)+n.charCodeAt(i)|0;return k+'_'+(h>>>0).toString(36);
+};
 function choose(g,btn){
   const box=$(g);
   box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===btn));
@@ -321,8 +332,10 @@ function review(){
   Runtime.rows=[['Campo','Valor']].concat(rows,[['Reportó',currentUser()||'—']]);
   if(Runtime.batchMode){
     const report={area:Runtime.area,code:Runtime.code,machine:Runtime.machine,date:fmtD(d),time:t,rows:Runtime.rows.slice(1),draft:getFormState(),dailyMeasurements};
+    const antes=DailyBatch.reports.slice();
     if(DailyBatch.editIndex>=0)DailyBatch.reports[DailyBatch.editIndex]=report;else DailyBatch.reports.push(report);
-    DailyBatch.editIndex=-1;if(saveDailyBatch())store.del(draftStorageKey());renderDailyBatch();$('obs').value='';extLoad({});
+    if(!saveDailyBatch()){DailyBatch.reports=antes;avisarNoGuardo();return}
+    DailyBatch.editIndex=-1;store.del(draftStorageKey());Captura=null;renderDailyBatch();$('obs').value='';extLoad({});
     go('dailyBatch');toast('Máquina agregada.');return;
   }
   $('sum').innerHTML=rows.map(r=>{if(r[2])return '<div class="h2">'+esc(r[0])+'</div>';const failure=/^(NO|FALLA|EN PARO)$/i.test(String(r[1]||'').trim());return '<div class="row'+(failure?' row-failure':'')+'"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'}).join('');
@@ -338,7 +351,7 @@ function renderReleaseSummary(){
  box.innerHTML='<div class="release-summary-head"><b>'+esc(Runtime.machine||Runtime.area)+'</b><span>'+esc(Runtime.area)+' · '+esc(Runtime.code)+'</span></div>'+rows.slice(0,12).map(r=>'<div class="row"><span>'+esc(r[0])+'</span><b>'+esc(r[1]||'—')+'</b></div>').join('')+'<p class="muted">'+Math.max(0,rows.length-12)+' datos adicionales incluidos en el reporte final.</p>';
 }
 function syncReleaseFields(){const r=Runtime.release||{};$('releaseMachineStatus').value=r.machineStatus||'';$('releaseComments').value=r.comments||''}
-/* El resultado en línea es parte de lo que se firma. */
+/* El resultado en línea es parte de lo que se firma. Llenarlo por primera vez no es cambiarlo. */
 function cambiarResultado(){
  const antes=Runtime.release&&Runtime.release.machineStatus||'',ahora=$('releaseMachineStatus').value;
  if(antes&&antes!==ahora&&hayFirmas()){
@@ -350,6 +363,7 @@ function cambiarResultado(){
 function updateReleaseField(){Runtime.release=Runtime.release||{status:'awaiting_release',machineStatus:'',comments:''};Runtime.release.machineStatus=$('releaseMachineStatus').value;Runtime.release.comments=$('releaseComments').value;saveDraft()}
 function markReadyForRelease(){
  if(isDaily())return send();
+ Runtime.avisoFirmas=false;
  Runtime.release=Runtime.release||{};Runtime.release.status='awaiting_release';Runtime.release.machineStatus=Runtime.release.machineStatus||'';Runtime.release.comments=Runtime.release.comments||'';
  saveDraft();renderReleaseSummary();syncReleaseFields();renderSavedPreventiveDrafts();renderSavedPreventiveDraftCount();
  go('releaseFinal');toast('Preventivo listo. Quedó en espera de liberación final.');
@@ -366,7 +380,7 @@ function appendFinalReleaseRows(){
  Runtime.rows=[...base,...finalRows,...(reporter?[reporter]:[])];
 }
 function finish(){
-  setFormState(null);resetRuntime('preventive');DailyBatch.active=false;
+  setFormState(null);resetRuntime('preventive');DailyBatch.active=false;Captura=null;
   history.replaceState({s:'menu'},'');show('menu');
 }
 
@@ -374,15 +388,18 @@ function finish(){
 function draftIndex(){try{return JSON.parse(store.get(KEYS.preventiveDrafts,'[]'))}catch(e){return[]}}
 function saveDraft(){
  if(!isDaily())revisarFirmas();
+ if(Runtime.reponer){Runtime.reponer=false;saveParts();savePartsPhotos().catch(()=>{});savePreventivePhotos().catch(()=>{})}
  const key=draftStorageKey(),state=getFormState();
  if(isDaily()){state.abierto=true;state.editando=DailyBatch.editIndex>=0}
- store.set(key,JSON.stringify(state));
- if(!isDaily()){
+ const guardado=store.set(key,JSON.stringify(state));
+ if(guardado&&!isDaily()){
   const all=draftIndex().filter(x=>x.key!==key);
   all.unshift({key,area:Runtime.area,code:Runtime.code,machine:Runtime.machine||Runtime.area,updated:state.updated,status:(Runtime.release&&Runtime.release.status)||'in_progress'});
-  store.set(KEYS.preventiveDrafts,JSON.stringify(all.slice(0,50)));
+  return store.set(KEYS.preventiveDrafts,JSON.stringify(all.slice(0,50)));
  }
+ return guardado;
 }
+function avisarNoGuardo(){alert('No se guardó: el dispositivo está lleno.\n\nNo cierre esta pantalla. Haga un respaldo en Herramientas y libere espacio, o anote lo capturado.')}
 function loadDraft(){
   let raw=null;try{raw=JSON.parse(store.get(draftStorageKey(),'null'))}catch(e){}
   /* Un borrador del catálogo anterior (p. ej. IMP-1 guardado con code CAM) carga con su code vigente. */
@@ -400,10 +417,11 @@ function loadDraft(){
 }
 function closeFormToTools(){
  if(isDaily()){
-  const habia=store.get(draftStorageKey(),null)!==null;if(habia||dailyHasContent(getFormState()))saveDraft();
-  go('dailyArea');if(dailyOpenDrafts().length)toast('Guardado. Está en «Sin terminar».');return;
+  const cambio=contenidoDiario()!==Runtime.inicial;if(cambio&&!saveDraft()){avisarNoGuardo();return}
+  go('dailyArea');if(cambio||Runtime.retomado)toast('Guardado. Está en «Sin terminar».');return;
  }
- Runtime.release=Runtime.release||{};Runtime.release.status='in_progress';saveDraft();renderSavedPreventiveDrafts();renderSavedPreventiveDraftCount();go('preventiveDrafts');toast('Borrador guardado. Puede retomarlo desde Preventivos en curso.')}
+ Runtime.release=Runtime.release||{};Runtime.release.status='in_progress';if(!saveDraft()){avisarNoGuardo();return}
+ renderSavedPreventiveDrafts();renderSavedPreventiveDraftCount();go('preventiveDrafts');toast('Borrador guardado. Puede retomarlo desde Preventivos en curso.')}
 function openPreventiveDrafts(){go('preventiveDrafts')}
 function renderSavedPreventiveDraftCount(){const el=$('preventiveDraftCount');if(el){const items=draftIndex().filter(x=>store.get(x.key,'')),waiting=items.filter(x=>x.status==='awaiting_release').length;el.textContent=waiting+' por liberar';el.title=items.length+' formatos guardados'}}
 function renderSavedPreventiveDrafts(){
@@ -451,7 +469,10 @@ function restoreSignature(who,hex){
 function addRecent(r){const key=KEYS.history;if(Array.isArray(r.rows))r.rows=r.rows.filter(row=>row[2]!==5);let l=getRecent();if(!r.id)r.id=r.folio||('MTTO-'+Date.now());l.unshift(r);store.set(key,JSON.stringify(l.slice(0,500)));AppState.history=l.slice(0,500)}
 function getRecent(){try{const v=JSON.parse(store.get(KEYS.history,'[]'));return Array.isArray(v)?v:[]}catch(e){return[]}}
 function filterReportHistory(){renderRecent()}
-function editGeneratedReport(){show('form');toast('Puede modificar el reporte y volver a generarlo.')}
+function editGeneratedReport(){
+ /* Al liberar se borró lo guardado de esta máquina. Si corrige algo, el borrador nuevo lleva otra vez refacciones y fotos. */
+ if(!isDaily())Runtime.reponer=true;
+ show('form');toast('Puede modificar el reporte y volver a generarlo.')}
 function openHistoryReport(id){
  const r=getRecent().find(x=>x.id===id||x.folio===id);if(!r)return;
  const nombres=Array.isArray(r.files)&&r.files.length?r.files.map(f=>String(f.name||'')):String(r.n||'').split(', ');

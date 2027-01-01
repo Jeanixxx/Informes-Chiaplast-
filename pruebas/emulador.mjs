@@ -108,7 +108,7 @@ try {
   /* 4. La de prueba se instala al lado y la reconoce */
   adb('install', prueba); await permisos(P); let p = await abrir(P); await p.lista();
   await p.ev("root('tools')"); const otra = await p.ev("$('otraApp').textContent"); ok(/firma distinta/i.test(otra), 'la de prueba se instala al lado y reconoce a la de hoy: ' + otra);
-  ok(/1\.1\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
+  ok(/1\.2\.0-prueba/.test(await p.ev("$('appVersion').textContent")), 'versión a la vista');
 
   if (!CABLE) {
   /* 5. Restaurar el rescate */
@@ -165,7 +165,7 @@ try {
 
   /* 10. Actualizar encima con la misma firma */
   const previo = await p.ev(LEER); await espera(6000); p.cerrar(); adb('install', '-r', siguiente); p = await abrir(P); await p.lista(); await p.ev("root('tools')");
-  ok(/1\.1\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
+  ok(/1\.2\.1-prueba/.test(await p.ev("$('appVersion').textContent")), 'la versión siguiente se instala encima sin desinstalar'); ok(await p.ev(LEER) === previo, 'y conserva todos los datos');
   ok(/VERSION_DOWNGRADE/.test(intenta('install', '-r', prueba)), 'Android no deja regresar a un número menor');
 
   /* 10b. Etapa 2: el historial abre también los Excel, cada folio el suyo */

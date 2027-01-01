@@ -89,10 +89,11 @@ function splitReportRows(rows){
   return{meta,body};
 }
 /* Clave que distingue a esta tablet en sus folios. Nace sola y se puede cambiar en Herramientas. */
+let claveEnMemoria='';
 function claveTablet(){
-  let c=store.get(KEYS.tabletKey,'');
+  let c=store.get(KEYS.tabletKey,'')||claveEnMemoria;
   if(!/^[A-Z0-9]{1,4}$/.test(c)){const L='ABCDEFGHJKLMNPQRSTUVWXYZ',x=s=>s[Math.floor(Math.random()*s.length)];c=x(L)+x('23456789')+x(L);store.set(KEYS.tabletKey,c)}
-  return c;
+  return claveEnMemoria=c;
 }
 function renderClaveTablet(){const c=claveTablet();$('claveTablet').value=c;$('claveTabletEjemplo').textContent='Así salen: MTTO-'+new Date().getFullYear()+'-'+c+'-00001. Use una distinta en cada tablet.'}
 function cambiarClaveTablet(input){
@@ -105,8 +106,11 @@ function currentFolio(){
   const date=new Date(),year=date.getFullYear();
   const yearKey=KEYS.folioYear,oldYear=Number(store.get(yearKey,'0'));
   if(oldYear!==year){n=0;store.set(yearKey,String(year))}
+  /* Si el reloj saltó de año y regresó, el contador empezó de cero: se sigue después del mayor que ya se usó. */
+  const pre='MTTO-'+year+'-'+claveTablet()+'-';
+  getRecent().forEach(r=>{const f=String(r.folio||'');if(f.indexOf(pre)===0)n=Math.max(n,Number(f.slice(pre.length))||0)});
   n++;store.set(key,String(n));
-  return 'MTTO-'+year+'-'+claveTablet()+'-'+String(n).padStart(5,'0');
+  return pre+String(n).padStart(5,'0');
 }
 function singleReportDoc(rows,extraMeta){
   const sp=splitReportRows(rows);
