@@ -97,6 +97,8 @@
       +`<p class="plano-pie">${area?'Toca una máquina para abrirla. El signo ? marca lo que falta confirmar.'+(area[0]==='DIM'?' S es selladora y H es horno.':''):'Toca un área para acercarte.'} Dibujo sin escala; el acomodo entre áreas falta confirmarlo.</p></div>`;
     const m=c.querySelector('.plano-marco');
     if(sitio){m.scrollLeft=sitio[0]*k-m.clientWidth/2;m.scrollTop=sitio[1]*k-m.clientHeight/2}
+    const fila=c.querySelector('.plano-areas'),puesta=fila.querySelector('[aria-pressed="true"]'); // el área elegida queda a la vista en la fila
+    if(puesta){const f=fila.getBoundingClientRect(),b=puesta.getBoundingClientRect();fila.scrollLeft+=b.left-f.left-(f.width-b.width)/2}
     if(dato){const e=[...c.querySelectorAll('[data-'+dato+']')].find(x=>x.dataset[dato]===valor&&!x.disabled)||c.querySelector('[aria-pressed="true"]');if(e)e.focus({preventScroll:dato!=='maq'})}
     v.k=k;v.visto=v.area;v.ancho=c.clientWidth;
   }
