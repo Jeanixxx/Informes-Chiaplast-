@@ -1187,6 +1187,7 @@ h1,h2,h3,.cc-title,.cc-h2,.cc-card-title,.area b,.mark,.metric>b,.pm-kpi b,.pm-m
 .app-sidebar button.active,.app-sidebar button.active:hover{background:#fff;color:#0e3b1c;box-shadow:inset 4px 0 0 var(--u-lima)}
 .sidebar-status i,.rule,.stripe{background:var(--u-lima)}
 .app.has-chrome .app-topbar{background:var(--surface)}
+@media(max-width:699px){.app.has-chrome .app-topbar{background:var(--u-menu)}.app-topbar .topbar-user{background:transparent;border-color:transparent}.app-topbar .topbar-avatar{background:#fff;color:#0e3b1c}.topbar-menu{color:#fff}}
 .bar{background:var(--u-menu)}
 /* Tarjetas, botones y campos */
 .card,.cc-card,.cc-panel,.form-card,.form-checklist>.card,.confirm-card,.parts-card,.form-parts,.note-card,.reminder-item,.calendar-item,.kanban-column,.kanban-item,.pm-zone,.pm-kpi,.pm-panel,.pm-summary,.pm-entry,.helpbox,.topbar-user,.menu-tool,.workflow-primary{border-radius:var(--u-r)}
@@ -1212,3 +1213,5 @@ input,select,textarea{border-color:var(--u-linea2)}
 .workspace-tabs button{min-height:44px}.workspace-tabs button.selected{background:var(--u-azul)}
 .splash,.login{background:var(--u-menu)}.splash:before,.login:before{display:none}
 .toast{background:var(--u-tinta);color:var(--u-papel)}
+.form-kicker{line-height:1.2;color:var(--u-menu-letra)}.form-bar-title h1{overflow-wrap:anywhere}
+@media(max-width:430px){.form-bar .form-kicker{font-size:13px}.form-bar button:not(.iconbtn){padding:0 10px}}

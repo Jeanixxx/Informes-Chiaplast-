@@ -15,7 +15,7 @@ for (const [tam, width, height, colorScheme] of [['tel', 412, 892, 'light'], ['t
   const foto = async n => { await p.waitForTimeout(700); const x = await p.screenshot({ type: 'jpeg', quality: 62 }); console.log(`FOTO ${prefijo}-${tam}-${n} ${x.toString('base64')}`); };
   const ya = f => p.evaluate(t => (0, eval)(t), f).catch(e => console.log('no se pudo: ' + f + ' ' + e.message));
   await foto('entrada'); await ya('signIn()'); await p.waitForTimeout(300);
-  await ya("pmBoard&&0"); await foto('inicio');
+  await foto('inicio');
   await ya("startWorkflow('preventive')"); await foto('areas');
   await ya("choosePreventiveMachine('BM-1','DIM')"); await p.waitForTimeout(400); await foto('formato');
   await ya("(()=>{const b=document.querySelectorAll('#ext .seg button');[0,4,6,9,12].forEach(i=>b[i]&&b[i].click());document.querySelector('#ext').scrollIntoView()})()"); await foto('puntos');
