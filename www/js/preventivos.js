@@ -120,18 +120,20 @@ const Preventivos=(()=>{
   const porHistorial=r=>{if(!r||!Registro.esPreventivo(r))return undefined;if(r.captura)return indice.get(r.captura);try{return indice.get(Registro.deHistorial(r).id)}catch(e){return undefined}};
 
   /* ---------- Marcas sin formato ---------- */
+  /* La hora de un cambio siempre va después de la anterior, aunque entre los dos se haya atrasado el reloj: la más alta es la que vale. */
+  const despuesDe=t=>new Date(Math.max(Date.now(),(Date.parse(t||'')||0)+1)).toISOString();
   async function marcarAMano(maquina,fecha){
     const r=Registro.aMano(maquina,fecha,new Date().toISOString()),antes=indice.get(r.id);
-    if(antes){const x=await leer(r.id,1);if(x)r.creado=x.registro.creado}
+    if(antes){const x=await leer(r.id,1);if(x){r.creado=x.registro.creado;r.modificado=despuesDe(x.registro.modificado)}}
     const cupo=await guardar([deRegistro(r)]);Envios.cambio();return cupo;
   }
   /* Quitar = guardar el mismo identificador dado de baja. */
   async function quitarMarcas(marcas){
-    const ahora=new Date().toISOString(),viejas=new Map(tableroAnterior().map(r=>[r.id,r])),recs=[];
+    const viejas=new Map(tableroAnterior().map(r=>[r.id,r])),recs=[];
     for(const m of marcas){
       if(Registro.conFolio(m))continue;
       const x=await leer(m.id,1),r=x?x.registro:viejas.get(m.id);
-      if(r)recs.push(deRegistro({...r,baja:true,modificado:ahora}));
+      if(r)recs.push(deRegistro({...r,baja:true,modificado:despuesDe(r.modificado)}));
     }
     const cupo=await guardar(recs);Envios.cambio();return cupo;
   }

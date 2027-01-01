@@ -32,6 +32,11 @@ const Nube=(()=>{
     if(await huella(m[1].toLowerCase())===TRABAJO)throw falla('direccion','Esa es la nube de trabajo. La versión de prueba no se conecta a ella.');
     return u.toLowerCase();
   }
+  /* Las que dan permiso para todo nunca van en una app. */
+  function esSecreta(c){
+    if(/^sb_secret_/i.test(c))return true;
+    try{return JSON.parse(atob(c.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role==='service_role'}catch(e){return false}
+  }
   /* Se revisa también la que ya estaba guardada: copiar-a-prueba.bat trae los datos de la app de trabajo, con todo y su sesión. */
   async function permitida(url){
     if(!NUBE_CONFIG.prueba)return url===NUBE_CONFIG.url;
@@ -108,5 +113,5 @@ const Nube=(()=>{
     if(!/^\/object\/sign\//.test(d.signedURL||''))throw falla('nube');
     return sesion().url+'/storage/v1'+d.signedURL;
   }
-  return {falla,sesion,guardar,olvidar,permitida,direccionDePrueba,entrar,probar,senal,enviar,avisoVersion,enlaceVersion};
+  return {falla,sesion,guardar,olvidar,permitida,direccionDePrueba,esSecreta,entrar,probar,senal,enviar,avisoVersion,enlaceVersion};
 })();

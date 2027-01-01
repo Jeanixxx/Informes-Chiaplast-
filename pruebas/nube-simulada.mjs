@@ -58,7 +58,7 @@ export function crearNube({ clave = CLAVE, vida = 3600 } = {}) {
   }
   function revisar(e) {
     const k = e && typeof e === 'object' && !Array.isArray(e) ? e.llave : null, mal = m => { throw new Error(m); };
-    if (e?.registro !== undefined && Buffer.byteLength(jsonb(e.registro)) > 300000) mal('pesa más de lo permitido');
+    if (e?.registro !== undefined && Buffer.byteLength(jsonb(e.registro)) > 60000) mal('pesa más de lo permitido');
     const f = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e?.fecha ?? ''), d = f && new Date(Date.UTC(+f[1], f[2] - 1, +f[3]));
     if (e?.fecha != null && !(d && d.toISOString().slice(0, 10) === e.fecha)) mal(f ? `date/time field value out of range: "${e.fecha}"` : `invalid input syntax for type date: "${e.fecha}"`);
     for (const c of ['llave', 'clase', 'fecha', 'registro']) if (e?.[c] == null) mal(`null value in column "${c}" of relation "chiaplast_tablet_envios" violates not-null constraint`);

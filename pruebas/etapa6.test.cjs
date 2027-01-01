@@ -9,8 +9,8 @@ let crearNube,CLAVE,n=0,mal=0;const ok=(c,m)=>{n++;if(!c)mal++;console.log((c?'o
 const igual=(a,b,m)=>{const x=JSON.stringify(a),y=JSON.stringify(b);ok(x===y,m+(x===y?'':': '+String(x).slice(0,400)+' ≠ '+String(y).slice(0,400)))};
 const caso=async(nombre,f)=>{if(partes&&!partes.includes(nombre[0]))return;console.log('\n'+nombre);try{await f()}catch(e){n++;mal++;console.log('FALLA '+nombre+': '+String(e&&e.stack||e).slice(0,700))}};
 const abrir=(d,o={})=>boot(d,{now:AHORA,...o});
-/* El reloj de la nube es el de la app. */
-const nueva=(o={})=>{const nube=crearNube(o);nube.cuenta('dim@ejemplo.mx','clave-inventada','Tablet DIM');nube.cuenta('persona@ejemplo.mx','clave-inventada');return nube};
+/* La nube tiene la hora buena, aunque la tablet no. */
+const nueva=(o={})=>{const nube=crearNube(o);nube.ahora=()=>Date.parse(AHORA);nube.cuenta('dim@ejemplo.mx','clave-inventada','Tablet DIM');nube.cuenta('persona@ejemplo.mx','clave-inventada');return nube};
 const equipo=(nube,ls={})=>{const d=new Device();d.ls={mtto_tablet:'K7',...ls};d.nube=nube;return d};
 const espera=async(a,f,ms=3000)=>{for(let i=0;i<ms/5&&!f();i++)await a.sleep(5);return f()};
 const estado=a=>a.$('nubeEstado').textContent,corto=a=>a.$('nubeCorto').textContent,notas=a=>a.$('nubeNotas').textContent;
@@ -111,7 +111,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     const nube=nueva(),d=equipo(nube);let a=await abrir(d);await entrar(a);const sello=await a.ev('Preventivos.selloEnBase()');
     await diario(a,'E1','EXT-19',{obs:'Ruido en el motor'});await diario(a,'CAM','BK-1',{todo:'Falla'});a.ev("DailyBatch.reports[0].rows.push(['__PHOTO__ANTES 1','data:image/jpeg;base64,AAAA',5])");await a.ev('finishDailyBatch(true)');ok(await espera(a,()=>nube.envios.size===2),'al terminar se envía solo');await termino(a);
     const r=rec(nube),x=r.map(e=>e.registro);ok(a.scr()==='done'&&d.descargas.length===1,'el reporte sale como siempre');
-    igual(r.map(e=>[e.llave,e.fecha]),[['recorrido|MTTO-2027-K7-00001|1','2027-01-05'],['recorrido|MTTO-2027-K7-00001|2','2027-01-05']],'un envío por máquina, con el folio del recorrido');
+    igual(r.map(e=>[e.llave,e.fecha]),r.map(e=>['recorrido|MTTO-2027-K7-00001|'+e.registro.lugar+'|'+e.registro.creado,'2027-01-05']),'un envío por máquina, con el folio del recorrido');
     igual(Object.keys(x[0]),['v','id','folio','lugar','de','fecha','hora','maquinaId','maquina','area','estado','fallas','observaciones','reporto','filas','creado'],'con los campos acordados');
     igual(x.map(y=>[y.v,y.id,y.lugar,y.de,y.hora,y.maquinaId,y.maquina,y.area,y.estado,y.observaciones,y.reporto]),[[1,'MTTO-2027-K7-00001|1',1,2,'10:40','EXT1:EXT-19','EXT-19','EXT1','','Ruido en el motor',''],[1,'MTTO-2027-K7-00001|2',2,2,'10:40','CAM:BK-1','BK-1','CAM','ENTREGADO','','']],'y sus datos; «Usuario local» no es nadie');
     const fallas=x[1].filas.filter(f=>f[1]==='Falla').length;ok(x[0].fallas===0&&fallas>3&&x[1].fallas===fallas,'cuenta las fallas: '+x[1].fallas);ok(x.every(y=>y.filas.every(f=>f.length===3&&typeof f[1]==='string'&&f[2]!==5))&&x[1].filas.some(f=>f[2]===1),'lleva sus renglones por sección, sin fotos');
@@ -193,6 +193,26 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     const m=nueva(),e=equipo(m),b=await abrir(e,{now:'2027-06-01T10:00:00-06:00'});await entrar(b);b.setNow(AHORA);b.ev('Envios.latido()');await termino(b);b.setNow('2027-01-05T10:41:00-06:00');await liberar(b,'BM-1');await termino(b);ok(m.envios.size===1&&b.$('nubeAntes').hidden,'si se conectó con la fecha adelantada y luego se corrige, lo nuevo sigue siendo nuevo');b.close();
   });
 
+  await caso('R. Folios repetidos y reloj cambiado',async()=>{
+    /* Dos tablets con la misma clave sacan el mismo folio. */
+    const nube=nueva();nube.cuenta('cam@ejemplo.mx','clave-inventada','Tablet CAM');
+    const a=await abrir(equipo(nube)),b=await abrir(equipo(nube),{now:'2027-01-05T10:45:00-06:00'});await entrar(a);await entrar(b,{correo:'cam@ejemplo.mx'});
+    for(const [x,area,m] of [[a,'DIM','BM-1'],[b,'CAM','BK-1']]){await diario(x,area,m);await x.ev('finishDailyBatch(true)');x.click('Volver al menú');await termino(x)}
+    ok(new Set(rec(nube).map(x=>x.registro.folio)).size===1&&rec(nube).map(x=>x.registro.maquinaId).sort().join()==='CAM:BK-1,DIM:BM-1','dos tablets con la misma clave repiten folio, pero llegan los dos recorridos');a.close();b.close();
+    /* Reloj atrasado entre poner y quitar una marca */
+    const m=nueva(),d=equipo(m),c=await abrir(d);await entrar(c);c.setNow('2027-01-05T12:00:00-06:00');await c.ev("Preventivos.marcarAMano('DIM:BM-5','2027-01-05')");await termino(c);c.setNow('2027-01-05T11:00:00-06:00');
+    await c.ev("Preventivos.quitarMarcas(Preventivos.lista().filter(r=>r.maquinaId==='DIM:BM-5'))");await termino(c);const e=prev(m);ok(e.length===2&&e[1].registro.baja&&e[1].registro.modificado>e[0].registro.modificado,'quitar una marca con el reloj atrasado va después de ponerla');
+    await c.ev("Preventivos.marcarAMano('DIM:BM-5','2027-01-05')");await termino(c);ok(prev(m).length===3&&prev(m)[2].registro.modificado>e[1].registro.modificado,'y volver a ponerla, después de quitarla');
+    /* La fecha de la tablet se fue al pasado: no cambia desde cuándo manda */
+    c.close();const v=nueva(),h=equipo(v);let t=await abrir(h,{now:'2027-01-04T10:00:00-06:00'});await liberar(t,'BM-1');t.setNow(AHORA);await entrar(t);t.close();
+    t=await abrir(h,{now:'2020-01-01T00:00:00-06:00'});await termino(t);ok(/^Revise la fecha/.test(estado(t))&&/fecha/.test(corto(t)),'con la fecha en el pasado lo dice: '+estado(t));t.close();
+    t=await abrir(h,{now:'2027-01-05T13:00:00-06:00'});await termino(t);ok(!v.envios.size&&t.$('nubeAntesTexto').textContent==='1 de antes, sin enviar','y al corregirla no manda lo de antes sin preguntar');
+    /* No se puede leer lo guardado */
+    await t.ev("(()=>{const o=indexedDB.open.bind(indexedDB);indexedDB.open=function(n,v){if(/envios/.test(n))throw new Error('no abre');return v===undefined?o(n):o(n,v)}})()");
+    await liberar(t,'BM-2');await termino(t);ok(/^No se pudo leer/.test(estado(t))&&corto(t)==='Revise la nube','si no se puede leer lo que falta, no dice «Todo enviado»: '+estado(t));
+    await t.ev('delete indexedDB.open');t.ev('Envios.ahora()');await termino(t);ok(v.envios.size===1,'y cuando se puede, llega');t.close();
+  });
+
   await caso('J. Una que la nube no acepta no atora a las demás',async()=>{
     const nube=nueva(),d=equipo(nube);let a=await abrir(d);await entrar(a);nube.cortada=true;await liberar(a,'BM-1');const gorda=await liberar(a,'BM-2');await liberar(a,'BM-3');await termino(a);
     await a.ev(`(async()=>{const r=await Preventivos.leer('${gorda}',1);r.registro.observaciones='x'.repeat(310000);await Preventivos.pedir('readwrite',t=>{t.put(r)})})()`);a.close();a=await abrir(d);nube.cortada=false;await volver(a);
@@ -237,7 +257,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     const restaurar=async(e,o={})=>{let c=await abrir(e,o);c.ev("root('tools')");await c.ev('elegirRespaldo')({files:[archivo(b,'r.json')],value:''});c.click('Restaurar este respaldo');await espera(c,()=>c.recargas);c.close();c=await abrir(e,{wait:150,...o});await c.sleep(60);await termino(c);return c};
     const k=mandados(nube).length;a=await restaurar(d);ok(a.ev('Nube.sesion().refresh')===s.refresh||!!a.ev('Nube.sesion()'),'restaurar no toca la sesión de esta tablet');ok(a.ev('!!Nube.sesion()')&&mandados(nube).length===k&&corto(a)==='Todo enviado','ni manda otra vez lo que ya estaba confirmado');a.close();
     /* en otra: se vuelve a mandar y no duplica */
-    const e=equipo(nube,{mtto_tablet:'P2'});a=await restaurar(e,{now:'2027-01-06T10:00:00-06:00'});ok(!a.ev('Nube.sesion()')&&(await recorridos(a)).length===1,'en otra tablet llegan los datos, sin sesión');await entrar(a);a.ev("root('tools')");a.click('Enviar también lo de antes');await termino(a);ok(mandados(nube).length>k&&nube.envios.size===2,'y al mandarlo desde ahí, la nube no lo repite');a.close();
+    nube.ahora=()=>Date.parse('2027-01-06T10:00:00-06:00');const e=equipo(nube,{mtto_tablet:'P2'});a=await restaurar(e,{now:'2027-01-06T10:00:00-06:00'});ok(!a.ev('Nube.sesion()')&&(await recorridos(a)).length===1,'en otra tablet llegan los datos, sin sesión');await entrar(a);a.ev("root('tools')");a.click('Enviar también lo de antes');await termino(a);ok(mandados(nube).length>k&&nube.envios.size===2,'y al mandarlo desde ahí, la nube no lo repite');a.close();
   });
 
   await caso('N. La versión de prueba no toca la nube de trabajo, y la final solo la suya',async()=>{
@@ -246,6 +266,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     ok(createHash('sha256').update(proyecto).digest('hex')==='402082b1560d2dc330d9f7943f9d29f496c8bea022f321efd9ba69bf5f9cc144','la huella que se compara es la de esa dirección');
     const nube=nueva(),d=equipo(nube);let a=await abrir(d);for(const u of [trabajo,trabajo.toUpperCase().replace('HTTPS','https')+'/',' '+trabajo+' ']){await entrar(a,{url:u});ok(/Esa es la nube de trabajo/.test(a.$('nubeError').textContent)&&!nube.peticiones.length,'rechaza la de trabajo sin pedirle nada: '+u.trim().replace(new RegExp(proyecto,'i'),'…'))}
     for(const u of ['http://abcdefghijklmnopqrst.supabase.co','https://abcdefghijklmnopqrst.supabase.co.otro.mx','https://otro.mx/abcdefghijklmnopqrst.supabase.co','http://localhost.otro.mx:80','']){a.ev("root('tools')");await entrar(a,{url:u||' '});ok(/La dirección debe ser/.test(a.$('nubeError').textContent)&&!nube.peticiones.length,'no acepta «'+u+'»')}
+    for(const c of ['sb_secret_inventada','a.'+Buffer.from('{"role":"service_role"}').toString('base64')+'.b']){await entrar(a,{clave:c});ok(/clave secreta/.test(a.$('nubeError').textContent)&&!nube.peticiones.length,'no acepta una clave secreta')}
     await entrar(a,{url:'https://abcdefghijklmnopqrst.supabase.co'});ok(!!d.verLs().mtto_nube&&a.$('nubeNombre').textContent==='Tablet DIM','acepta un proyecto de prueba');a.close();
     /* copiar-a-prueba.bat trae los datos de la app de trabajo, con su sesión */
     const e=equipo(nube),s={url:trabajo,clave:'x',correo:'dim@ejemplo.mx',access:'a',refresh:'r',vence:9e12,nombre:'Tablet DIM'};e.ls.mtto_nube=JSON.stringify(s);e.ls.mtto_nube_envio=JSON.stringify({url:trabajo,desde:'2026-01-01T00:00:00.000Z',encendida:true});nube.peticiones.length=0;a=await abrir(e);await liberar(a,'BM-1');await volver(a);ok(!nube.peticiones.length&&!e.verLs().mtto_nube&&a.$('nubeCorto').hidden,'una sesión de trabajo copiada a la app de prueba se quita sin usarla');a.close();

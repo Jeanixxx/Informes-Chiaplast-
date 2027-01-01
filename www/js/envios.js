@@ -11,7 +11,7 @@ const Envios=(()=>{
   const PRE='preventivo-recorrido|',rango=p=>IDBKeyRange.bound(p,p+'\uffff');
   const nada=()=>({pendientes:[],antes:0,otras:0,sinFecha:0,malas:[]});
   let listo=false,cuentas=null,resumen=null,enCurso=null,otraVez=null,enviando=false,falla='',fallos=0,proximo=0,ultimaSenal=0,tanda=TANDA,limpio=false,avisado=null,conectando=false;
-  const recorridos=new Map(),confirmadas=new Set();
+  const recorridos=new Map(),confirmadas=new Set();let rechazadas=[];
 
   /* ---------- Ajustes de esta tablet ---------- */
   const ajustes=()=>{let v=null;try{v=JSON.parse(localStorage.getItem(KEYS.nubeEnvio)||'null')}catch(e){}return v&&v.url?v:{url:'',desde:'',encendida:true,antes:false,areas:null}};
@@ -58,9 +58,10 @@ const Envios=(()=>{
     });
     resumen={sello,lista};return lista;
   }
+  /* La llave lleva la hora en que se terminó: dos tablets con la misma clave, o una reinstalada, pueden repetir folio. */
   async function deRecorridos(){
     const llaves=await Preventivos.pedir('readonly',t=>t.getAllKeys(rango(PRE))),hay=new Set(llaves);
-    const anotar=x=>{const r=x&&x.recorrido;if(r)recorridos.set(x.key,{base:x.key,llave:'recorrido|'+r.id,clase:'recorrido',fecha:r.fecha,area:r.area,cuando:r.creado,orden:r.creado+'|'+String(r.lugar).padStart(4,'0'),de:r.folio+', '+r.maquina,leer:()=>Preventivos.pedir('readonly',t=>t.get(x.key)).then(y=>y&&y.recorrido)})};
+    const anotar=x=>{const r=x&&x.recorrido;if(r)recorridos.set(x.key,{base:x.key,llave:'recorrido|'+r.id+'|'+r.creado,clase:'recorrido',fecha:r.fecha,area:r.area,cuando:r.creado,orden:r.creado+'|'+String(r.lugar).padStart(4,'0'),de:r.folio+', '+r.maquina,leer:()=>Preventivos.pedir('readonly',t=>t.get(x.key)).then(y=>y&&y.recorrido)})};
     [...recorridos.keys()].forEach(k=>{if(!hay.has(k))recorridos.delete(k)});
     const nuevas=llaves.filter(k=>!recorridos.has(k));
     if(nuevas.length>20)(await Preventivos.pedir('readonly',t=>t.getAll(rango(PRE)))).forEach(anotar);
@@ -68,12 +69,10 @@ const Envios=(()=>{
     return [...recorridos.values()];
   }
   async function contar(){
-    const a=ajustes(),r=nada(),hoy=new Date().toISOString();if(!a.url)return r;
-    /* La tablet tenía la fecha adelantada al conectarse y ya la corrigieron: sin esto, todo lo nuevo parecería de antes. */
-    if(a.desde>hoy)cambiar({desde:a.desde=hoy});
+    const a=ajustes(),r=nada();if(!a.url)return r;
     const ok='ok|'+a.url+'|',ya=new Set((await enBase('readonly',t=>t.getAllKeys(rango(ok)))).map(k=>k.slice(ok.length)));
     /* Una que no se aceptó se vuelve a intentar con «Enviar ahora» o al cambiar de versión, no en cada vuelta. */
-    const malas=new Map((await enBase('readonly',t=>t.getAll(rango('mal|'+a.url+'|')))).filter(x=>x.version===appVersion()).map(x=>[x.llave,x]));
+    const malas=new Map((await enBase('readonly',t=>t.getAll(rango('mal|'+a.url+'|')))).filter(x=>x.version===appVersion()).concat(rechazadas.filter(x=>x.url===a.url)).map(x=>[x.llave,x]));
     (await dePreventivos()).concat(await deRecorridos()).forEach(x=>{
       if(ya.has(x.llave)||confirmadas.has(a.url+'|'+x.llave))return;
       const bien=Registro.esFecha(x.fecha),area=!a.areas||a.areas.includes(x.area);
@@ -96,7 +95,7 @@ const Envios=(()=>{
 
   /* ---------- Mandar ---------- */
   async function anotar(envios,malas){
-    const {url}=ajustes(),t=Date.now();envios.forEach(k=>confirmadas.add(url+'|'+k));
+    const {url}=ajustes(),t=Date.now();envios.forEach(k=>confirmadas.add(url+'|'+k));rechazadas.push(...malas.map(m=>({...m,url})));
     /* Si no cabe, basta con la memoria: al volver a abrir se manda otra vez y la nube no lo repite. */
     await enBase('readwrite',s=>{
       envios.forEach(llave=>{s.put({key:'ok|'+url+'|'+llave,llave,t});s.delete('mal|'+url+'|'+llave)});
@@ -148,7 +147,7 @@ const Envios=(()=>{
     return enCurso=(async()=>{
       let v={ya,manual};
       try{do{otraVez=null;await vuelta(v.ya,v.manual);v=otraVez}while(v)}
-      catch(e){if(!cuentas)falla='tablet'}
+      catch(e){cuentas=null;falla='tablet'}
       finally{enCurso=null;enviando=false;pintar()}
     })();
   }
@@ -172,7 +171,7 @@ const Envios=(()=>{
     if(!falla)await limpiarRecorridos();
     cuentas=await contar();
   }
-  const olvidarMalas=()=>enBase('readwrite',t=>{t.delete(rango('mal|'+ajustes().url+'|'))}).catch(()=>{});
+  const olvidarMalas=()=>{rechazadas=[];return enBase('readwrite',t=>{t.delete(rango('mal|'+ajustes().url+'|'))}).catch(()=>{})};
   /* Algo se liberó, se marcó o se recorrió. Va después de lo que se está haciendo, nunca en medio. */
   const cambio=()=>{if(listo)setTimeout(()=>intentar({ya:true}),0)};
   async function arrancar(){
@@ -217,6 +216,8 @@ const Envios=(()=>{
     const s=Nube.sesion(),a=ajustes(),n=cuentas?cuentas.pendientes.length:0;
     if(s.vencida)return {texto:'La sesión venció: escriba otra vez la contraseña'+(n?'. '+n+' por enviar':''),corto:n?n+' por enviar, falta entrar otra vez':'La nube pide entrar otra vez',mal:true};
     if(!cuentas&&falla==='tablet')return {texto:'No se pudo leer lo que falta por enviar. Cierre la app y vuelva a abrirla',corto:'Revise la nube',mal:true};
+    /* La hora de antes de conectarse no puede ser: lo que se haga así queda con otra fecha y como «de antes». */
+    if(new Date().toISOString()<a.desde)return {texto:'Revise la fecha y la hora de la tablet: están atrasadas',corto:'Revise la fecha de la tablet',mal:true};
     if(!cuentas)return {texto:'Revisando qué falta por enviar…',corto:'Revisando…'};
     if(!a.encendida){const g=n?', '+cuantos(n,'guardado','guardados'):'';return {texto:'Envío apagado'+g+(n?' en la tablet':''),corto:'Envío apagado'+g,mal:n>0}}
     if(enviando&&n)return {texto:'Enviando, '+(n===1?'falta 1':'faltan '+n),corto:n+' por enviar'};
@@ -269,13 +270,15 @@ const Envios=(()=>{
       if(NUBE_CONFIG.prueba){
         if(antes){url=antes.url;publica=antes.clave}else{url=await Nube.direccionDePrueba($('nubeDireccion').value);publica=$('nubeClave').value.trim()}
         if(!publica)throw Nube.falla('direccion','Escriba la clave pública de la nube de prueba.');
+        if(Nube.esSecreta(publica))throw Nube.falla('direccion','Esa es una clave secreta: da permiso para todo. Use la clave pública.');
       }
       const s=await Nube.entrar(url,publica,correo,clave.value),r=await Nube.probar(s);
       if(!r.tablet)throw Nube.falla('permiso');
       if(!r.activa)throw Nube.falla('permiso','Esta tablet está desactivada en la nube. Pida que la activen.');
       /* Se vuelve a la misma nube: lo que se hizo mientras tanto también es nuevo. En otra nube se empieza de cero. */
-      const nueva=ajustes().url!==url;
-      if((nueva&&!cambiar({url,desde:new Date().toISOString(),encendida:true,antes:false,areas:null,ultimo:0,version:null}))||!Nube.guardar({...s,nombre:String(r.nombre||'')}))throw Nube.falla('lleno','No se guardó: el dispositivo está lleno. Libere espacio e intente otra vez.');
+      /* Vale la hora menor, la de la tablet o la de la nube: con el reloj adelantado, lo nuevo parecería de antes al corregirlo. */
+      const nueva=ajustes().url!==url,horaNube=Date.parse(r.hora||'');
+      if((nueva&&!cambiar({url,desde:new Date(Math.min(Date.now(),horaNube||Infinity)).toISOString(),encendida:true,antes:false,areas:null,ultimo:0,version:null}))||!Nube.guardar({...s,nombre:String(r.nombre||'')}))throw Nube.falla('lleno','No se guardó: el dispositivo está lleno. Libere espacio e intente otra vez.');
       clave.value='';falla='';fallos=0;proximo=0;ultimaSenal=0;cuentas=null;toast('Tablet conectada: '+(r.nombre||correo)+'.');
       intentar({ya:true});
     }catch(e){
