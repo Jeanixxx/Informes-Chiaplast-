@@ -80,6 +80,7 @@ async function boot(dev,o={}){
   app.json=k=>JSON.parse(w.localStorage.getItem(k)||'null');
   app.sign=pad=>{const c=app.$(pad);c.getBoundingClientRect=()=>({left:0,top:0,width:600,height:200});for(const t of['pointerdown','pointermove','pointerup']){const e=new w.Event(t);e.clientX=10;e.clientY=10;e.pointerId=1;c.dispatchEvent(e)}};
   await app.sleep(o.wait===undefined?200:o.wait);
+  if(!o.noLogin)for(let i=0;i<150&&app.$('splash').classList.contains('active');i++)await app.sleep(10);
   if(app.$('login').classList.contains('active')&&!o.noLogin){app.click('Continuar');await app.sleep(5)}
   // flujo preventivo real por botones
   app.prev=async(area,maq)=>{app.ev("startWorkflow('preventive')");app.click(new RegExp('^'+area));app.click(maq);await app.sleep(60)};
