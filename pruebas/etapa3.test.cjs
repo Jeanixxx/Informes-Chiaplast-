@@ -56,7 +56,7 @@ async function restaurar(dev,b,name){
     a.ev('openPreventiveBoard()');ver();a.ev('openPlano()');ver();a.ev("root('menu')");ver();
     ok(!visto.some(x=>/HORNO M(?!-)\b|SELLADORA M6/.test(x)),'HORNO M y SELLADORA M6 no se ofrecen en ningún lado');
     ok(!visto.some(x=>/\bEXT[12]\b/.test(x))&&visto.some(x=>/Extrusión 1/.test(x)),'en pantalla siempre dice Extrusión 1 y Extrusión 2');
-    a.ev("PMBoard.data['EXT1:EXT-20']={d:'2026-12-05',t:1}");await a.ev('pmExportCsv()');const csv=d.descargas.at(-1);ok(/"Extrusión 1","EXT-20","Hecho","05\/12\/2026","EXT1:EXT-20"/.test(csv.b.toString())&&csv.name==='PREVENTIVO_202612.csv','el CSV del mes usa los mismos nombres y lleva el identificador');
+    await a.ev("Preventivos.marcarAMano('EXT1:EXT-20','2026-12-05')");await a.ev('pmExportCsv()');const csv=d.descargas.at(-1);ok(/"Extrusión 1","EXT-20","Hecho","05\/12\/2026","EXT1:EXT-20"/.test(csv.b.toString())&&csv.name==='PREVENTIVO_202612.csv','el CSV del mes usa los mismos nombres y lleva el identificador');
     ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
   });
 
@@ -105,7 +105,7 @@ async function restaurar(dev,b,name){
     igual(Object.keys(claves).filter(k=>hoy.claves[k]!==claves[k]),[],Object.keys(claves).length+' claves quedan letra por letra, sin reescribirse');igual(hoy.notas,lin.filter(x=>x.t==='nota').map(x=>x.r),'y las notas');
     const l=(k,i=0)=>JSON.parse(a.ev('JSON.stringify(maquinasDe(JSON.parse(store.get('+JSON.stringify(k)+'))['+i+']))'));
     igual([l('mtto_hist',0),l('mtto_hist',1),l('mtto_preventive_drafts'),l('mtto_daily_batch'),JSON.parse(a.ev('JSON.stringify(maquinasDe(loadKanban().at(-1)))')),l('mtto_reminders'),l('chiaplast_special_works_v1')],[['EXT1:EXT-19'],['DIM:BM-1'],['DIM:SELLADORA M2'],['BSL:FLEJADORA'],['DIM:BM-2'],['EXT1:RF-1'],['EXT2:CRI-1']],'cada registro encuentra su máquina');
-    if(hayPlano){a.ev('openPlano()');ok(maq(a,'EXT1:EXT-7')&&/2 de 101/.test(a.$('planoMes').textContent),'el plano trae las dos marcas del mes');
+    if(hayPlano){a.ev('openPlano()');ok(maq(a,'EXT1:EXT-7')&&/3 de 101/.test(a.$('planoMes').textContent),'el plano trae las dos marcas del mes y el folio de EXT-19 (desde la etapa 4 el folio cuenta)');
     a.ev("abrirHojaPlano('DIM:BM-1','')");ok(/MTTO-2026-/.test(a.$('planoHoja').textContent)&&/Hecho el 20\/12\/2026/.test(a.$('planoHoja').textContent),'y el último folio de BM-1');}
     a.ev('openWeeklyCalendar()');a.ev("wkMove('2026-12-21','2026-12-23',{code:'DIM',name:'BM-3'})");const s=a.json('mtto_weekly_calendar_v1');ok(s['2026-12-23'][0].maquinaId==='DIM:BM-3'&&s['2026-12-22'][0].maquinaIds.length===5,'al tocar el calendario, lo que se guarda ya lleva identificador');
     ok(!a.errs.length,'sin errores '+a.errs.join());a.close();
@@ -149,7 +149,7 @@ async function restaurar(dev,b,name){
 
   if(hayPlano)await caso('6. El plano en Informes',async()=>{
     const d=new Device(),a=await boot(d,{now:AHORA}),atras=async()=>{a.w.history.back();await a.sleep(40)},hoja=()=>a.$('planoHoja');
-    a.ev("openPreventiveBoard();pmToggle('DIM:BM-1')");
+    a.ev('openPreventiveBoard()');await a.ev("Preventivos.marcarAMano('DIM:BM-1','2026-12-31')");
     for(const [q,f] of [['inicio',()=>{a.ev("root('menu')");a.click(/^Toda la plantaPlano/)}],['áreas del preventivo',()=>{a.ev("startWorkflow('preventive')");a.click(/^Plano/)}],['áreas del recorrido',()=>{a.ev("startWorkflow('daily')");a.click(/^Plano/)}]]){f();ok(a.scr()==='plano','se abre desde '+q)}
     ok(/Diciembre de 2026 · 1 de 101/.test(a.$('planoMes').textContent)&&/DIM 1\/20/.test(a.$('planoDibujo').textContent),'cuenta lo mismo que el tablero del mes: '+a.$('planoMes').textContent);
     a.ev('pmShiftMonth(-1)');a.ev("go('plano')");ok(/1 de 101/.test(a.$('planoMes').textContent),'aunque el tablero esté en otro mes');a.ev('pmShiftMonth(1)');

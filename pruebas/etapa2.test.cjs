@@ -36,8 +36,8 @@ const botonRevisar=a=>[...a.w.document.querySelectorAll('#form button')].find(b=
     await e.prev('DIM','BM-1');e.fill('Falla');e.toRelease();await e.release(null);
     ok((e.json('mtto_kanban')||[]).length===0&&e.scr()==='releaseFinal','si falta el estado de la máquina, ni tarea ni reporte: se queda en la liberación');
     await e.release();ok((e.json('mtto_kanban')||[]).length===1,'al completarlo se crea una sola');
-    e.click('Volver a editar reporte');e.toRelease();await e.release();
-    ok((e.json('mtto_kanban')||[]).length===1&&historial(e).length===2,'corregir y volver a generar no repite la tarea');e.close();
+    e.click('Volver a editar reporte');e.set('obs','corregido');e.toRelease();await e.release();
+    ok((e.json('mtto_kanban')||[]).length===1&&historial(e).length===1&&historial(e)[0].revision===2,'corregir y volver a generar no repite la tarea ni el folio: es su revisión 2');e.close();
   });
 
   await caso('11. El recorrido diario se retoma',async()=>{

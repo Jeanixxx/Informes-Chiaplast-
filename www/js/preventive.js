@@ -228,8 +228,8 @@ function setPreventiveOrderStatus(status){
   renderPreventiveOrder();renderPreventiveCalendar();renderHomeFollowup();
 }
 /* ===== Tablero mensual de mantenimiento preventivo =====
-   Replica el plano de la planta. El check de cada mes se guarda en este dispositivo
-   bajo la clave mtto_pm_board_AAAA-MM. */
+   Replica el plano de la planta. No guarda nada: dice qué máquinas tienen un preventivo liberado en el mes, según el
+   registro (preventivos.js). Lo que antes se palomeaba (mtto_pm_board_AAAA-MM) se sigue leyendo, pero ya no se escribe. */
 const pmM=(name,key)=>({name,short:name,key:key||name});
 /* Se construye desde MACHINE_DB (machines.js): cada área es una zona y los grupos (HORNOS, SELLADORAS)
    muestran sus unidades. El id de cada celda es zona:nombre; las zonas EXT1/EXT2 se conservan como
@@ -239,9 +239,7 @@ const PM_LAYOUT=Object.keys(MACHINE_DB).map(code=>{
   return {code:a.board.zone,title:a.label,cols:a.board.cols,items:a.entries.map(e=>typeof e==='string'?pmM(e)
     :{group:e.group,span:e.span,cols:e.cols,subs:e.units.map(u=>({name:u,short:u.split(/[\s-]/).pop(),key:u}))})};
 });
-const PM_PREFIX=KEYS.pmBoardPrefix;
-const PMBoard={month:'',date:'',data:{},savedAt:0};
-const pmKey=month=>PM_PREFIX+month;
+const PMBoard={month:'',date:'',estado:new Map()};
 const pmMonthNow=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)};
 const pmDaysIn=month=>{const p=month.split('-').map(Number);return new Date(p[0],p[1],0).getDate()};
 const pmMonthName=(month,short)=>{const p=month.split('-').map(Number);return new Date(p[0],p[1]-1,1).toLocaleDateString('es-MX',{month:short?'short':'long',year:'numeric'})};
@@ -255,25 +253,15 @@ const PM_ITEMS=(()=>{
   }));
   return out;
 })();
-function pmParse(raw){
-  try{const v=JSON.parse(raw);return v&&typeof v==='object'&&v.done&&typeof v.done==='object'&&!Array.isArray(v.done)?v:null}
-  catch(e){return null}
-}
-function pmLoadMonth(month){
-  const v=pmParse(store.get(pmKey(month),''));
-  PMBoard.data=v?v.done:{};PMBoard.savedAt=v&&v.savedAt||0;
-}
-function pmPersist(){
-  const savedAt=Date.now();
-  const ok=store.set(pmKey(PMBoard.month),JSON.stringify({v:1,month:PMBoard.month,savedAt,done:PMBoard.data}));
-  if(ok)PMBoard.savedAt=savedAt;
-  return ok;
-}
+/* maquinaId → {hecha, noLiberada}. Una hecha manda sobre una no liberada del mismo mes. */
+const pmEstado=month=>Registro.mes(Preventivos.lista(),month);
+const pmHecha=id=>(PMBoard.estado.get(id)||{}).hecha;
+const pmNoLiberada=id=>{const x=PMBoard.estado.get(id)||{};return x.hecha?undefined:x.noLiberada};
 function openPreventiveBoard(){go('preventiveBoard')}
 function pmShiftMonth(delta){
   const p=PMBoard.month.split('-').map(Number),d=new Date(p[0],p[1]-1+delta,1);
   PMBoard.month=d.getFullYear()+'-'+pad(d.getMonth()+1);
-  pmLoadMonth(PMBoard.month);PMBoard.date=pmDefaultDate(PMBoard.month);
+  PMBoard.date=pmDefaultDate(PMBoard.month);
   renderPmBoard();
 }
 function pmSetDate(value){
@@ -284,35 +272,54 @@ function pmSetDate(value){
   }
   PMBoard.date=value;
 }
-function pmToggle(id){
+const pmOrigen=r=>r.origen==='mano'?'Marcada a mano, sin formato':r.origen==='tablero'?'Marcada en el tablero anterior, sin formato':r.folio;
+/* Al tocar una máquina: qué se le hizo este mes, o con qué empezar. */
+function pmAbrir(id){
   const item=PM_ITEMS.find(i=>i.id===id);if(!item)return;
-  const had=Object.prototype.hasOwnProperty.call(PMBoard.data,id),prev=PMBoard.data[id];
-  if(had){
-    if(!window.confirm('¿Quitar el check de '+item.name+'?'))return;
-    delete PMBoard.data[id];
-  }else PMBoard.data[id]={d:PMBoard.date,t:Date.now()};
-  if(!pmPersist()){
-    if(had)PMBoard.data[id]=prev;else delete PMBoard.data[id];
-    toast('No se pudo guardar el cambio en este dispositivo.');return;
-  }
-  buzz(10);renderPmBoard();
+  const r=pmHecha(id)||pmNoLiberada(id),hecha=!!pmHecha(id),mes=pmMonthName(PMBoard.month).replace(/ de \d+$/,''),folio=r&&Registro.conFolio(r);
+  let h=hojaAlto(item.name,PM_LAYOUT.find(z=>z.code===item.zone).title)+hojaDato('Preventivo de '+mes,hecha?'Hecho':r?'No liberada':'Pendiente',r&&!hecha?'Sigue faltando':'');
+  if(r)h+=hojaDato('Fecha',fmtD(r.fecha)+(r.hora?' '+r.hora:''))+hojaDato('Folio',pmOrigen(r),r.revision>1?'Revisión '+r.revision:'')
+    +(folio?hojaDato('Quién lo hizo',r.hizo||'Sin dato')+hojaDato('Liberó',r.libero||'Sin dato'):'');
+  const hoy=calendarToday(),tope=[PMBoard.month+'-'+pad(pmDaysIn(PMBoard.month)),hoy].sort()[0],cabe=tope>=PMBoard.month+'-01';
+  if(!hecha&&cabe)h+='<div class="f pm-hoja-fecha"><label for="pmHojaFecha">Si ya se hizo, ¿qué día?</label><input id="pmHojaFecha" type="date" min="'+PMBoard.month+'-01" max="'+tope+'" value="'+(PMBoard.date>tope?tope:PMBoard.date)+'"></div>';
+  h+='<div class="plano-acciones pm-acciones">'
+    +(!hecha?'<button type="button" class="btn btn-p" data-pm="hacer">Hacer el preventivo</button>':'')
+    +(folio?'<button type="button" class="btn btn-s" data-pm="corregir">Corregir el folio</button>':'')
+    +(!hecha&&cabe?'<button type="button" class="btn btn-s" data-pm="mano">Ya se hizo, sin formato</button>':'')
+    +(hecha&&!folio?'<button type="button" class="btn btn-s" data-pm="quitar">Quitar la marca</button>':'')+'</div>';
+  abrirHoja(h);
+  const al={hacer:()=>cerrarHoja(()=>{const m=partesId(id);choosePreventiveMachine(m.name,m.code)}),corregir:()=>cerrarHoja(()=>Preventivos.corregir(r.id)),
+    mano:()=>pmMarcar(item,$('pmHojaFecha')),quitar:()=>pmQuitar(item)};
+  $('hoja').querySelectorAll('[data-pm]').forEach(b=>{b.onclick=al[b.dataset.pm]});
 }
-function pmSaveNow(){
-  if(pmPersist()){renderPmBoard();toast('Tablero de '+pmMonthName(PMBoard.month)+' guardado en este dispositivo.')}
-  else toast('No se pudo guardar el tablero en este dispositivo.');
+const PM_LLENO='No se guardó: el dispositivo está lleno. Haga un respaldo en Herramientas y libere espacio.';
+async function pmMarcar(item,campo){
+  if(!campo.value||!campo.checkValidity()){toast('Elija un día de '+pmMonthName(PMBoard.month)+' que ya haya pasado.');campo.focus();return}
+  let ok=false;try{ok=await Preventivos.marcarAMano(item.id,campo.value)}catch(e){}
+  if(!ok)alert(PM_LLENO);else{buzz(10);toast(item.name+' quedó hecha el '+fmtD(campo.value)+', sin formato.')}
+  cerrarHoja(renderPmBoard);
 }
-function pmResetMonth(){
-  const n=Object.keys(PMBoard.data).length;
-  if(!n){toast('Este mes no tiene checks que reiniciar.');return}
-  if(!window.confirm('Se quitarán los '+n+' checks de '+pmMonthName(PMBoard.month)+'. ¿Continuar?'))return;
-  const prev=PMBoard.data;PMBoard.data={};
-  if(!pmPersist()){PMBoard.data=prev;toast('No se pudo reiniciar el mes.');return}
-  renderPmBoard();toast('Mes reiniciado.');
+/* Todas las marcas sin folio de una máquina en el mes, para que al quitarla de verdad quede pendiente. */
+const pmMarcas=ids=>Preventivos.lista().filter(r=>!r.baja&&!Registro.conFolio(r)&&r.fecha.slice(0,7)===PMBoard.month&&(!ids||ids.includes(r.maquinaId)));
+async function pmQuitar(item){
+  if(!window.confirm('¿Quitar la marca de '+item.name+'? Vuelve a quedar pendiente en '+pmMonthName(PMBoard.month)+'.'))return;
+  let ok=false;try{ok=await Preventivos.quitarMarcas(pmMarcas([item.id]))}catch(e){}
+  if(!ok)alert(PM_LLENO);
+  cerrarHoja(renderPmBoard);
+}
+async function pmResetMonth(){
+  const marcas=pmMarcas(),n=new Set(marcas.map(r=>r.maquinaId)).size,folios=PM_ITEMS.filter(i=>pmHecha(i.id)&&Registro.conFolio(pmHecha(i.id))).length,mes=pmMonthName(PMBoard.month);
+  const quedan=folios?'\n\n'+(folios===1?'El preventivo que tiene folio se queda.':'Los '+folios+' preventivos que tienen folio se quedan.'):'';
+  if(!n){toast(folios?'No hay marcas sin formato que quitar. Los preventivos con folio se quedan.':'Este mes no tiene marcas que quitar.');return}
+  if(!window.confirm('Se '+(n===1?'quitará la marca sin formato de 1 máquina':'quitarán las marcas sin formato de '+n+' máquinas')+' en '+mes+'.'+quedan+'\n\n¿Continuar?'))return;
+  let ok=false;try{ok=await Preventivos.quitarMarcas(marcas)}catch(e){}
+  renderPmBoard();if(ok)toast('Se quitaron las marcas sin formato de '+mes+'.');else alert(PM_LLENO);
 }
 async function pmExportCsv(){
   const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
-  const rows=[['Zona','Máquina','Preventivo','Fecha','maquinaId']],zona=Object.fromEntries(PM_LAYOUT.map(z=>[z.code,z.title]));
-  PM_ITEMS.forEach(i=>{const r=PMBoard.data[i.id];rows.push([zona[i.zone],i.name,r?'Hecho':'Pendiente',r?fmtD(r.d):'',i.id])});
+  PMBoard.estado=pmEstado(PMBoard.month);
+  const rows=[['Zona','Máquina','Preventivo','Fecha','maquinaId','Folio','Quién','Estado']],zona=Object.fromEntries(PM_LAYOUT.map(z=>[z.code,z.title]));
+  PM_ITEMS.forEach(i=>{const r=pmHecha(i.id),x=r||pmNoLiberada(i.id);rows.push([zona[i.zone],i.name,r?'Hecho':'Pendiente',r?fmtD(r.fecha):'',i.id,x&&x.folio||'',x&&x.hizo||'',r?(Registro.conFolio(r)?'Liberada':'Sin formato'):x?'No liberada':''])});
   const blob=new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
   try{
     const mode=await exportReport(blob,'PREVENTIVO_'+PMBoard.month.replace('-','')+'.csv','text/csv');
@@ -323,30 +330,22 @@ async function pmExportCsv(){
 /* En la casilla no cabe la palabra completa; el nombre entero va en el título. */
 const corto=t=>t.replace('FLEJADORA','FLEJ.').replace('ELEVADOR','ELEV.').replace('FUELLADORA','FUELL.');
 function pmCellHtml(zone,m){
-  const id=zone+':'+m.key,rec=PMBoard.data[id];
-  return '<button type="button" class="pm-cell'+(rec?' is-done':'')+(corto(m.short).length>=9&&corto(m.short).indexOf(' ')<0?' is-long':'')+'" data-id="'+esc(id)+'" aria-pressed="'+(rec?'true':'false')+'" title="'+esc(m.name)+'" aria-label="'+esc(m.name)+'">'+esc(corto(m.short))+'<small>'+(rec?esc(fmtD(rec.d).slice(0,5)):'')+'</small></button>';
+  const id=zone+':'+m.key,hecha=pmHecha(id),no=pmNoLiberada(id),que=hecha?'Hecho el '+fmtD(hecha.fecha):no?'No liberada':'Pendiente';
+  return '<button type="button" class="pm-cell'+(hecha?' is-done':no?' is-no':'')+(corto(m.short).length>=9&&corto(m.short).indexOf(' ')<0?' is-long':'')+'" data-id="'+esc(id)+'" title="'+esc(m.name+' · '+que)+'" aria-label="'+esc(m.name+'. '+que)+'">'+esc(corto(m.short))+'<small>'+(hecha?esc(fmtD(hecha.fecha).slice(0,5)):no?'No lib.':'')+'</small></button>';
 }
 function pmZoneStats(code){
   const items=PM_ITEMS.filter(i=>i.zone===code);
-  return{total:items.length,done:items.filter(i=>PMBoard.data[i.id]).length};
+  return{total:items.length,done:items.filter(i=>pmHecha(i.id)).length};
 }
 function pmHistory(){
-  const rows=[];
-  try{
-    for(let i=0;i<localStorage.length;i++){
-      const k=localStorage.key(i);
-      if(!k||k.indexOf(PM_PREFIX)!==0)continue;
-      const month=k.slice(PM_PREFIX.length);if(!/^\d{4}-\d{2}$/.test(month))continue;
-      const v=pmParse(localStorage.getItem(k));if(!v)continue;
-      rows.push({month,done:PM_ITEMS.filter(it=>v.done[it.id]).length});
-    }
-  }catch(e){}
-  return rows.sort((a,b)=>b.month.localeCompare(a.month)).slice(0,6);
+  const lista=Preventivos.lista(),meses=[...new Set(lista.filter(r=>!r.baja&&/^\d{4}-\d{2}/.test(r.fecha)).map(r=>r.fecha.slice(0,7)))];
+  return meses.sort((a,b)=>b.localeCompare(a)).slice(0,6).map(month=>{const e=Registro.mes(lista,month);return{month,done:PM_ITEMS.filter(i=>(e.get(i.id)||{}).hecha).length}});
 }
 function renderPmBoard(){
-  if(!PMBoard.month){PMBoard.month=pmMonthNow();pmLoadMonth(PMBoard.month);PMBoard.date=pmDefaultDate(PMBoard.month)}
+  if(!PMBoard.month){PMBoard.month=pmMonthNow();PMBoard.date=pmDefaultDate(PMBoard.month)}
+  PMBoard.estado=pmEstado(PMBoard.month);
   const month=PMBoard.month,days=pmDaysIn(month),total=PM_ITEMS.length;
-  const doneItems=PM_ITEMS.filter(i=>PMBoard.data[i.id]),done=doneItems.length,pending=total-done,pct=total?Math.round(done*100/total):0;
+  const doneItems=PM_ITEMS.filter(i=>pmHecha(i.id)),done=doneItems.length,pending=total-done,pct=total?Math.round(done*100/total):0;
   const monthLabel=pmMonthName(month);$('pmMonthLabel').textContent=monthLabel.charAt(0).toUpperCase()+monthLabel.slice(1);
   const dateInput=$('pmDate');dateInput.min=month+'-01';dateInput.max=month+'-'+pad(days);dateInput.value=PMBoard.date;
 
@@ -360,7 +359,8 @@ function renderPmBoard(){
 
   $('pmSummaryText').textContent=done+' de '+total+' · '+pct+'%';
   $('pmSummaryFill').style.width=pct+'%';
-  $('pmSavedAt').textContent=PMBoard.savedAt?'Guardado '+new Date(PMBoard.savedAt).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'Sin cambios guardados';
+  const sinFormato=doneItems.filter(i=>!Registro.conFolio(pmHecha(i.id))).length,noLib=PM_ITEMS.filter(i=>pmNoLiberada(i.id));
+  $('pmSavedAt').textContent=[sinFormato?sinFormato+' sin formato':'',noLib.length?noLib.length+(noLib.length===1?' no liberada':' no liberadas'):''].filter(Boolean).join(' · ')||(done?'Todos con folio':'Se llena solo al liberar cada preventivo');
 
   /* Estadísticas */
   const now=pmMonthNow(),elapsed=month===now?new Date().getDate():month<now?days:0;
@@ -368,15 +368,15 @@ function renderPmBoard(){
   const rateText=elapsed?(rate<10?rate.toFixed(1):Math.round(rate))+'':'—';
   const rateNote=month===now&&elapsed?'Proyección al cierre: '+Math.min(total,Math.round(rate*days)):month<now?'Mes cerrado':'Mes por iniciar';
   const perDay=Array(days).fill(0);
-  doneItems.forEach(i=>{const d=Number(String(PMBoard.data[i.id].d||'').slice(8,10));if(d>=1&&d<=days)perDay[d-1]++});
+  doneItems.forEach(i=>{const d=Number(String(pmHecha(i.id).fecha).slice(8,10));if(d>=1&&d<=days)perDay[d-1]++});
   const maxDay=Math.max(1,...perDay);
   const zoneRows=PM_LAYOUT.map(z=>{const s=pmZoneStats(z.code),p=s.total?Math.round(s.done*100/s.total):0;
     return '<div class="pm-row"><b>'+esc(z.title)+'</b><div class="pm-track"><div class="pm-fill" style="width:'+p+'%"></div></div><em>'+s.done+'/'+s.total+' · '+p+'%</em></div>'}).join('');
   const dayBars=perDay.map((n,i)=>'<div class="pm-day" title="Día '+(i+1)+': '+n+'">'+(n?'<u>'+n+'</u>':'')+'<i style="height:'+Math.round(n*100/maxDay)+'%"></i></div>').join('');
   const axis=perDay.map((n,i)=>'<span>'+((i+1===1||(i+1)%5===0)?i+1:'')+'</span>').join('');
   const pendingHtml=pending?PM_LAYOUT.map(z=>{
-    const list=PM_ITEMS.filter(i=>i.zone===z.code&&!PMBoard.data[i.id]);
-    return list.length?'<div class="pm-pending-zone"><b>'+esc(z.title)+' · '+list.length+'</b><div class="pm-chips">'+list.map(i=>'<span class="pm-chip">'+esc(i.name)+'</span>').join('')+'</div></div>':'';
+    const list=PM_ITEMS.filter(i=>i.zone===z.code&&!pmHecha(i.id));
+    return list.length?'<div class="pm-pending-zone"><b>'+esc(z.title)+' · '+list.length+'</b><div class="pm-chips">'+list.map(i=>'<span class="pm-chip">'+esc(i.name)+(pmNoLiberada(i.id)?' · No liberada':'')+'</span>').join('')+'</div></div>':'';
   }).join(''):'<p class="empty">Todas las máquinas ya tienen su preventivo de este mes.</p>';
   const hist=pmHistory();
   const histHtml=hist.length?hist.map(h=>{const p=total?Math.round(h.done*100/total):0;
@@ -396,4 +396,4 @@ function renderPmBoard(){
       '<div class="pm-panel"><h3>Historial de meses</h3>'+histHtml+'</div>'+
     '</div>';
 }
-$('pmPlant').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)pmToggle(b.dataset.id)});
+$('pmPlant').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)pmAbrir(b.dataset.id)});

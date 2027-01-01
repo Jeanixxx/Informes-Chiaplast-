@@ -1,0 +1,1114 @@
+{
+ "formato": "chiaplast-preventivos",
+ "v": 1,
+ "creado": "2027-01-09T00:05:00.000Z",
+ "equipo": "K7",
+ "total": 7,
+ "registros": [
+  {
+   "v": 1,
+   "id": "historial:MTTO-2026-K7-00011:DIM:BD-1:2026-12-18T09:15",
+   "folio": "MTTO-2026-K7-00011",
+   "revision": 1,
+   "maquinaId": "DIM:BD-1",
+   "fecha": "2026-12-18",
+   "hora": "09:15",
+   "inicio": null,
+   "fin": null,
+   "minutos": null,
+   "estado": "liberada",
+   "resultado": "Funciona con observaciones",
+   "ccm": "",
+   "hizo": "",
+   "libero": "",
+   "puntos": [
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE RODILLOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LA BANDA",
+     "resultado": "Falla"
+    }
+   ],
+   "mediciones": [],
+   "pruebas": [],
+   "grasera": [
+    1
+   ],
+   "hz": null,
+   "fallas": 1,
+   "piezas": [
+    {
+     "nombre": "Banda",
+     "cantidad": 1
+    }
+   ],
+   "observaciones": "Se ajustó la banda",
+   "comentarios": "",
+   "firmas": {
+    "ccm": false,
+    "responsable": true,
+    "produccion": false
+   },
+   "fotos": 0,
+   "origen": "historial",
+   "creado": "2026-12-18T15:15:00.000Z",
+   "modificado": "2026-12-18T15:15:00.000Z",
+   "baja": false,
+   "anteriores": []
+  },
+  {
+   "v": 1,
+   "id": "tablero:2027-01:CAM:BK-5",
+   "folio": "",
+   "revision": 1,
+   "maquinaId": "CAM:BK-5",
+   "fecha": "2027-01-04",
+   "hora": "",
+   "inicio": null,
+   "fin": null,
+   "minutos": null,
+   "estado": "liberada",
+   "resultado": "",
+   "ccm": "",
+   "hizo": "",
+   "libero": "",
+   "puntos": [],
+   "mediciones": [],
+   "pruebas": [],
+   "grasera": null,
+   "hz": null,
+   "fallas": 0,
+   "piezas": [],
+   "observaciones": "",
+   "comentarios": "",
+   "firmas": {
+    "ccm": false,
+    "responsable": false,
+    "produccion": false
+   },
+   "fotos": 0,
+   "origen": "tablero",
+   "creado": "2027-01-04T16:26:40.000Z",
+   "modificado": "2027-01-08T14:00:00.000Z",
+   "baja": true,
+   "anteriores": []
+  },
+  {
+   "v": 1,
+   "id": "ejemplobm1",
+   "folio": "MTTO-2027-K7-00001",
+   "revision": 1,
+   "maquinaId": "DIM:BM-1",
+   "fecha": "2027-01-05",
+   "hora": "10:40",
+   "inicio": "2027-01-05T08:00",
+   "fin": "2027-01-05T10:30",
+   "minutos": 150,
+   "estado": "liberada",
+   "resultado": "Funcionando correctamente en línea",
+   "ccm": "Aprobado",
+   "hizo": "Técnico 1, Técnico 2",
+   "libero": "Persona A",
+   "puntos": [
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE RODILLOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE CABEZAL SUPERIOR E INFERIOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE ROTULAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE ESTRUCTURA Y TORNILLERÍA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LA BANDA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE BALEROS",
+     "resultado": "Falla"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL MOTOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LA MEDIA LUNA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL CHUC",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LAS CUCHILLAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL PISADOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LOS PISTONES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS VÁLVULAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS MANGUERAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DEL ACEITE",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS ELECTROVÁLVULAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DEL CHILLER",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS CABLES Y TERMINALES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS CONTACTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LAS PASTILLAS TÉRMICAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS GUARDAMOTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS ESTADOS SÓLIDOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS PIROMETROS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL INVERSOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL PLC",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LAS RESISTENCIAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL DISPLAY",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE SENSORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO FOTOCELDAS",
+     "resultado": "OK"
+    }
+   ],
+   "mediciones": [],
+   "pruebas": [],
+   "grasera": [
+    1,
+    2,
+    3
+   ],
+   "hz": null,
+   "fallas": 1,
+   "piezas": [
+    {
+     "nombre": "Rodamiento",
+     "cantidad": 2
+    }
+   ],
+   "observaciones": "Se cambiaron dos rodamientos del rodillo de arrastre",
+   "comentarios": "",
+   "firmas": {
+    "ccm": true,
+    "responsable": false,
+    "produccion": false
+   },
+   "fotos": 0,
+   "origen": "informes",
+   "creado": "2027-01-05T16:40:00.000Z",
+   "modificado": "2027-01-05T16:40:00.000Z",
+   "baja": false,
+   "anteriores": []
+  },
+  {
+   "v": 1,
+   "id": "ejemplosilo2",
+   "folio": "MTTO-2027-K7-00002",
+   "revision": 1,
+   "maquinaId": "EXT1:SILO 2",
+   "fecha": "2027-01-05",
+   "hora": "12:00",
+   "inicio": null,
+   "fin": null,
+   "minutos": null,
+   "estado": "liberada",
+   "resultado": "Funcionando correctamente en línea",
+   "ccm": "",
+   "hizo": "Técnico 3",
+   "libero": "Persona A",
+   "puntos": [
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LOS RODILLOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LOS BALEROS DE LOS RODILLOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LAS CHUMACERAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LAS BANDAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LOS MOTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LOS BALEROS DE LOS MOTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LOS REDUCTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL ACEITE DE LOS REDUCTORES DE LOS MOTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL CABEZAL",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL DADO DEL CABEZAL",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LOS PLATOS DE AIRE",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LOS CONDUCTOS DE LOS PLATOS DE AIRE",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTRUCTURA Y TORNILLERÍA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE HUSILLO Y CAÑON",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL PORTAMALLA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LAS POLEAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LAS CUCHILLAS (RF)",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LOS PISTONES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS VÁLVULAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS MANGUERAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DEL ACEITE",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LA UNIDAD DE MANTENIMIENTO",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LOS SELLOS Y CONEXIONES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS CABLES Y TERMINALES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS CONTACTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LAS PASTILLAS TÉRMICAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS GUARDAMOTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS ESTADOS SÓLIDOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS PIROMETROS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL INVERSOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LAS PISTAS DE BRONCE",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LA CAJA DE ALIMENTACIÓN DEL CABEZAL",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS SOPLADORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL PLC",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LAS RESISTENCIAS",
+     "resultado": "OK"
+    }
+   ],
+   "mediciones": [
+    {
+     "punto": "Zona 1",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Zona 2",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Zona 3",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Zona 4 (Porta malla)",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Zona 5 (Porta malla)",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Zona 6 (Porta malla)",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Codo Portamalla",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Cabezal",
+     "temp": null,
+     "amp": null
+    },
+    {
+     "punto": "Motor Principal",
+     "temp": null,
+     "amp": null
+    }
+   ],
+   "pruebas": [
+    {
+     "punto": "Soplador 1",
+     "resultado": "OK"
+    },
+    {
+     "punto": "Soplador 2",
+     "resultado": "OK"
+    },
+    {
+     "punto": "Soplador 3",
+     "resultado": "OK"
+    },
+    {
+     "punto": "Soplador 4",
+     "resultado": "OK"
+    },
+    {
+     "punto": "Luminaria",
+     "resultado": "OK"
+    }
+   ],
+   "grasera": null,
+   "hz": null,
+   "fallas": 0,
+   "piezas": [],
+   "observaciones": "Solo limpieza y revisión del motor",
+   "comentarios": "",
+   "firmas": {
+    "ccm": false,
+    "responsable": false,
+    "produccion": false
+   },
+   "fotos": 0,
+   "origen": "informes",
+   "creado": "2027-01-05T18:00:00.000Z",
+   "modificado": "2027-01-05T18:00:00.000Z",
+   "baja": false,
+   "anteriores": []
+  },
+  {
+   "v": 1,
+   "id": "ejemplobsl3",
+   "folio": "MTTO-2027-K7-00003",
+   "revision": 1,
+   "maquinaId": "BSL:BSL-3",
+   "fecha": "2027-01-06",
+   "hora": "09:20",
+   "inicio": "2027-01-06T07:00",
+   "fin": "2027-01-06T09:00",
+   "minutos": 120,
+   "estado": "no_liberada",
+   "resultado": "No funciona / requiere ajuste",
+   "ccm": "No aprobado",
+   "hizo": "Técnico 1",
+   "libero": "Persona B",
+   "puntos": [
+    {
+     "zona": "Sistema neumático",
+     "punto": "Nivel y calidad del aceite del sistema",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Sistema neumático",
+     "punto": "Fugas y ajuste del sistema completo de aire",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Sistema neumático",
+     "punto": "Pruebas de respuesta de electroválvulas",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Motor y transmisión",
+     "punto": "Cables expuestos",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Motor y transmisión",
+     "punto": "Rodamientos y guardas funcionando bien",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Cadenas y bandas",
+     "punto": "Levas y opresores bien sujetos",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Cadenas y bandas",
+     "punto": "Alineación de cadenas y piñones",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Rodillos y guías",
+     "punto": "Rótulas bien puestas",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Rodillos y guías",
+     "punto": "Pandeos, desgaste o golpes en los ejes",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Sistema eléctrico",
+     "punto": "Sopleteo de tablero y módulos eléctricos",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Sistema eléctrico",
+     "punto": "Revisión de resistencias y termopares",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Sistema electrónico",
+     "punto": "Limpieza de la óptica",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Sistema electrónico",
+     "punto": "Reajuste de conectores de los módulos",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Lubricación general",
+     "punto": "Rodamientos lineales y chumaceras",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Lubricación general",
+     "punto": "Cadenas y engranajes",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Tornillería y estructura",
+     "punto": "Tornillos completos",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Tornillería y estructura",
+     "punto": "Vibración o estructura mal ajustada",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Limpieza general",
+     "punto": "Charcos de aceite, sopleteo y barrido de la zona de la máquina",
+     "resultado": "OK"
+    },
+    {
+     "zona": "Pruebas de funcionamiento",
+     "punto": "Pruebas de funcionamiento",
+     "resultado": "OK"
+    }
+   ],
+   "mediciones": [],
+   "pruebas": [],
+   "grasera": null,
+   "hz": null,
+   "fallas": 0,
+   "piezas": [],
+   "observaciones": "",
+   "comentarios": "No sella parejo",
+   "firmas": {
+    "ccm": false,
+    "responsable": false,
+    "produccion": false
+   },
+   "fotos": 0,
+   "origen": "informes",
+   "creado": "2027-01-06T15:20:00.000Z",
+   "modificado": "2027-01-06T15:20:00.000Z",
+   "baja": false,
+   "anteriores": []
+  },
+  {
+   "v": 1,
+   "id": "ejemplobk2",
+   "folio": "MTTO-2027-K7-00004",
+   "revision": 2,
+   "maquinaId": "CAM:BK-2",
+   "fecha": "2027-01-07",
+   "hora": "11:00",
+   "inicio": "2027-01-07T09:00",
+   "fin": "2027-01-07T10:45",
+   "minutos": 105,
+   "estado": "liberada",
+   "resultado": "Funcionando correctamente en línea",
+   "ccm": "",
+   "hizo": "Técnico 2",
+   "libero": "Persona A",
+   "puntos": [
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE RODILLOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE CABEZAL SUPERIOR E INFERIOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE ROTULAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE ESTRUCTURA Y TORNILLERÍA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LA BANDA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE BALEROS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL MOTOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LA MEDIA LUNA",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL CHUC",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DE LAS CUCHILLAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA MECÁNICA",
+     "punto": "ESTADO DEL PISADOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LOS PISTONES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS VÁLVULAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS MANGUERAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DEL ACEITE",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DE LAS ELECTROVÁLVULAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+     "punto": "ESTADO DEL CHILLER",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS CABLES Y TERMINALES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS CONTACTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LAS PASTILLAS TÉRMICAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS GUARDAMOTORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS ESTADOS SÓLIDOS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LOS PIROMETROS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL INVERSOR",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL PLC",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE LAS RESISTENCIAS",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DEL DISPLAY",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO DE SENSORES",
+     "resultado": "OK"
+    },
+    {
+     "zona": "ZONA ELÉCTRICA",
+     "punto": "ESTADO FOTOCELDAS",
+     "resultado": "OK"
+    }
+   ],
+   "mediciones": [],
+   "pruebas": [],
+   "grasera": null,
+   "hz": null,
+   "fallas": 0,
+   "piezas": [
+    {
+     "nombre": "Cuchilla",
+     "cantidad": 1
+    }
+   ],
+   "observaciones": "",
+   "comentarios": "",
+   "firmas": {
+    "ccm": false,
+    "responsable": false,
+    "produccion": false
+   },
+   "fotos": 0,
+   "origen": "informes",
+   "creado": "2027-01-07T17:00:00.000Z",
+   "modificado": "2027-01-07T17:30:00.000Z",
+   "baja": false,
+   "anteriores": [
+    {
+     "v": 1,
+     "id": "ejemplobk2",
+     "folio": "MTTO-2027-K7-00004",
+     "revision": 1,
+     "maquinaId": "CAM:BK-2",
+     "fecha": "2027-01-07",
+     "hora": "11:00",
+     "inicio": "2027-01-07T09:00",
+     "fin": "2027-01-07T10:00",
+     "minutos": 60,
+     "estado": "liberada",
+     "resultado": "Funcionando correctamente en línea",
+     "ccm": "",
+     "hizo": "Técnico 2",
+     "libero": "Persona A",
+     "puntos": [
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE RODILLOS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE CABEZAL SUPERIOR E INFERIOR",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE ROTULAS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE ESTRUCTURA Y TORNILLERÍA",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE LA BANDA",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE BALEROS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DEL MOTOR",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE LA MEDIA LUNA",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DEL CHUC",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DE LAS CUCHILLAS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA MECÁNICA",
+       "punto": "ESTADO DEL PISADOR",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+       "punto": "ESTADO DE LOS PISTONES",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+       "punto": "ESTADO DE LAS VÁLVULAS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+       "punto": "ESTADO DE LAS MANGUERAS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+       "punto": "ESTADO DEL ACEITE",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+       "punto": "ESTADO DE LAS ELECTROVÁLVULAS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA NEUMÁTICA E HIDRÁULICA",
+       "punto": "ESTADO DEL CHILLER",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE LOS CABLES Y TERMINALES",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE LOS CONTACTORES",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE LAS PASTILLAS TÉRMICAS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE LOS GUARDAMOTORES",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE LOS ESTADOS SÓLIDOS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE LOS PIROMETROS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DEL INVERSOR",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DEL PLC",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE LAS RESISTENCIAS",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DEL DISPLAY",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO DE SENSORES",
+       "resultado": "OK"
+      },
+      {
+       "zona": "ZONA ELÉCTRICA",
+       "punto": "ESTADO FOTOCELDAS",
+       "resultado": "OK"
+      }
+     ],
+     "mediciones": [],
+     "pruebas": [],
+     "grasera": null,
+     "hz": null,
+     "fallas": 0,
+     "piezas": [],
+     "observaciones": "",
+     "comentarios": "",
+     "firmas": {
+      "ccm": false,
+      "responsable": false,
+      "produccion": false
+     },
+     "fotos": 0,
+     "origen": "informes",
+     "creado": "2027-01-07T17:00:00.000Z",
+     "modificado": "2027-01-07T17:00:00.000Z",
+     "baja": false
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "id": "mano:2027-01-08:IMP:IMP-1",
+   "folio": "",
+   "revision": 1,
+   "maquinaId": "IMP:IMP-1",
+   "fecha": "2027-01-08",
+   "hora": "",
+   "inicio": null,
+   "fin": null,
+   "minutos": null,
+   "estado": "liberada",
+   "resultado": "",
+   "ccm": "",
+   "hizo": "",
+   "libero": "",
+   "puntos": [],
+   "mediciones": [],
+   "pruebas": [],
+   "grasera": null,
+   "hz": null,
+   "fallas": 0,
+   "piezas": [],
+   "observaciones": "",
+   "comentarios": "",
+   "firmas": {
+    "ccm": false,
+    "responsable": false,
+    "produccion": false
+   },
+   "fotos": 0,
+   "origen": "mano",
+   "creado": "2027-01-08T14:00:00.000Z",
+   "modificado": "2027-01-08T14:00:00.000Z",
+   "baja": false,
+   "anteriores": []
+  }
+ ]
+}

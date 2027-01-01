@@ -8,11 +8,11 @@ function initSignaturePad(who){const item=Signatures[who],c=$(who==='ccm'?'ccmSi
    si algo cambia después, se borran las firmas y el visto bueno (los nombres escritos se quedan). */
 const hayFirmas=()=>['ccm','responsable','production'].some(w=>!!Signatures[w].hex);
 function huellaFirmada(){
-  const s=getFormState(),f={...s.fields};['ccmApproval','ccmName','respSigName','productionName','releaseMachineStatus','releaseComments'].forEach(k=>delete f[k]);
+  const s=getFormState(),f={...s.fields};['ccmApproval','ccmName','respSigName','productionName','releaseMachineStatus','releaseComments','releaseLibero'].forEach(k=>delete f[k]);
   const t=JSON.stringify([f,s.choices,s.ext,readParts()]);let h=0x811c9dc5;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),0x01000193);return (h>>>0).toString(16)+'.'+t.length;
 }
 function borrarFirmas(){
-  sigClear();Runtime.firmado='';$('ccmApproval').value='';
+  sigClear();Runtime.firmado='';$('ccmApproval').value='';pintarLiberar();
   if(Runtime.avisoFirmas)toast('Cambió el reporte: se borraron las firmas.');
   else alert('Cambió el reporte después de firmar.\n\nSe borraron las firmas y el visto bueno de CCM. Hay que firmar de nuevo.');
   Runtime.avisoFirmas=false;

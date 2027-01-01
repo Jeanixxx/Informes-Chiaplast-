@@ -3,7 +3,7 @@
 process.env.TZ=process.env.TZ||'America/Mexico_City';
 const fs=require('fs'),path=require('path');
 const {JSDOM,VirtualConsole}=require('jsdom');
-const {IDBFactory}=require('fake-indexeddb');
+const {IDBFactory,IDBKeyRange}=require('fake-indexeddb');
 const FDBObjectStore=require('fake-indexeddb/lib/FDBObjectStore').default||require('fake-indexeddb/lib/FDBObjectStore');
 const FDBDatabase=require('fake-indexeddb/lib/FDBDatabase').default||require('fake-indexeddb/lib/FDBDatabase');
 const RAIZ=path.join(__dirname,'..','www')+'/',NATIVO='https://appassets.androidplatform.net/evidence/';
@@ -31,8 +31,9 @@ async function boot(dev,o={}){
   const app={dom,w,dev,log,errs,answers:o.answers||[]};
   w.confirm=m=>{const a=app.answers.length?app.answers.shift():true;log.confirms.push([m,a]);return a};w.alert=m=>log.alerts.push(m);
   if(o.now){const off=new Date(o.now).getTime()-Date.now();app.setNow=n=>{w.__off=new Date(n).getTime()-Date.now()};w.__off=off;
-    const s=w.document.createElement('script');s.textContent='(()=>{const R=Date;class F extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+window.__off)}static now(){return R.now()+window.__off}}window.Date=F})()';w.document.head.appendChild(s)}
-  w.indexedDB=dev.idb;
+    const s=w.document.createElement('script');s.textContent='(()=>{const R=Date;class F extends R{constructor(...a){if(a.length)super(...a);else super(F.now())}static now(){return window.__fijo||R.now()+window.__off}}window.Date=F})()';w.document.head.appendChild(s)}
+  app.fijar=n=>{w.__fijo=new Date(n).getTime()};
+  w.indexedDB=dev.idb;w.IDBKeyRange=IDBKeyRange;
   dev.verLs=()=>{const r={};for(let i=0;i<w.localStorage.length;i++){const k=w.localStorage.key(i);r[k]=w.localStorage.getItem(k)}return r};
   const SP=w.Storage.prototype,poner=SP.setItem,quitar=SP.removeItem;
   SP.setItem=function(k,v){if(this===w.localStorage)toque(dev);return poner.call(this,k,v)};SP.removeItem=function(k){if(this===w.localStorage)toque(dev);return quitar.call(this,k)};
@@ -58,7 +59,7 @@ async function boot(dev,o={}){
       takePhoto:()=>{const n=++dev.n,nombre='evidence_'+(1700000000000+n)+'.jpg',b=foto(n);dev.evidencia.set(nombre,b);app.lastPhoto=w.onEvidenceCaptured(JSON.stringify({uri:NATIVO+nombre,dataUrl:'data:image/jpeg;base64,'+b.toString('base64'),name:'f',createdAt:1}));return'ok'}
     };
     if(!o.viejo)Object.assign(p,{
-      appInfo:()=>JSON.stringify({version:o.version||'1.3.0',codigo:10300,...(o.otra?{otra:o.otra}:{})}),
+      appInfo:()=>JSON.stringify({version:o.version||'1.4.0',codigo:10400,...(o.otra?{otra:o.otra}:{})}),
       backupBegin:n=>{if(dev.sinDescargas)return'error';sale={n,t:[]};return'ok'},
       backupAppend:t=>{if(!sale)return'error';if(/[^\x00-\x7f]/.test(t))throw new Error('no ASCII');sale.t.push(t);if(sale.t.join('').length+dev.usado>dev.espacio){sale=null;return'error'}return'ok'},
       backupFinish:()=>{if(!sale)return'error';const b=Buffer.from(sale.t.join(''),'utf8');const s=sale;sale=null;return guardar(s.n,b)?'ok:'+b.length:'error'},backupCancel:()=>{sale=null;return'ok'},
@@ -87,7 +88,7 @@ async function boot(dev,o={}){
     if(!app.$('maintenanceFields').hidden){[...app.$('gType').children][0].click();[...app.$('gStatus').children][0].click()}};
   app.toRelease=()=>{app.click('Revisar reporte');app.click('Marcar listo para liberación')};
   app.fmt=v=>{const r=app.$('releaseFinal').querySelector('input[value="'+v+'"]');r.checked=true};
-  app.release=async(st='Funcionando correctamente en línea')=>{if(st)app.set('releaseMachineStatus',st);app.click('Liberar y generar reporte');for(let i=0;i<60&&app.$('sendBtn').disabled;i++)await app.sleep(20);await app.sleep(20)};
+  app.release=async(st='Funcionando correctamente en línea')=>{if(st)app.set('releaseMachineStatus',st);app.click(/^(Liberar y generar reporte|Cerrar como no liberada)$/);for(let i=0;i<60&&app.$('sendBtn').disabled;i++)await app.sleep(20);await app.sleep(20)};
   return app;
 }
 module.exports={boot,Device,foto,fs,soltar:()=>{actual=null}};

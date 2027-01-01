@@ -53,6 +53,10 @@ function choosePreventiveArea(area,code){
   go('preventiveMachine');
 }
 function choosePreventiveMachine(machine,code){
+  /* Un borrador que corrige un folio no es un preventivo nuevo: que se sepa antes de escribir encima. */
+  let b=null;try{b=JSON.parse(store.get(KEYS.draft(false,code,machine),'null'))}catch(e){}
+  const e=b&&Preventivos.ver(b.captura);
+  if(e&&e.revision&&!confirm('Hay una corrección de '+e.folio+' sin terminar.\n\n¿Continuarla? Para empezar un preventivo nuevo de '+machine+', termínela o elimínela en «Preventivos en curso».'))return;
   resetRuntime('preventive',{area:MACHINE_DB[code].area,code,machine});
   startCheck('preventive');
 }

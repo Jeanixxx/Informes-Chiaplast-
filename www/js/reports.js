@@ -16,10 +16,10 @@ function zip(files){
   z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,size,true);z.setUint32(16,off,true);
   return new Blob([...parts,...cd,z],{type:XLSX_MIME});
 }
-let currentReportFolio='';
+let currentReportFolio='',currentReportRevision=1;
 const cleanName=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'').toUpperCase();
 /* El folio va en el nombre: dos reportes de la misma máquina el mismo día son dos archivos distintos. */
-const fileName=()=>[cleanName(Runtime.machine||Runtime.area||'MAQUINA'),cleanName(Runtime.area||Runtime.code||'AREA'),String($('d').value||fechaLocal()).replaceAll('-',''),currentReportFolio].filter(Boolean).join('-');
+const fileName=()=>[cleanName(Runtime.machine||Runtime.area||'MAQUINA'),cleanName(Runtime.area||Runtime.code||'AREA'),String($('d').value||fechaLocal()).replaceAll('-',''),currentReportFolio,currentReportFolio&&currentReportRevision>1?'R'+currentReportRevision:''].filter(Boolean).join('-');
 const exportFiles=results=>results.map(r=>({name:r.name,format:r.format,mime:r.format==='pdf'?PDF_MIME:XLSX_MIME}));
 function blobBase64(blob){
   return new Promise((resolve,reject)=>{
@@ -70,11 +70,11 @@ async function exportReport(blob,name,mime){
 
 /* ===== Documentos formales: estructura común para Excel y PDF =====
    Cada fila: [texto, valor, tipo]  tipo 1=sección, 2=dato general, 3=título, 4=encabezado de tabla */
-const META_LABELS=['Área','Máquina','Fecha','Hora','Tipo','Estado','Tipo de chequeo'];
+const META_LABELS=['Área','Máquina','Fecha','Hora','Quién lo hizo','Tipo','Estado','Tipo de chequeo'];
 function statusKind(v){
   const t=String(v==null?'':v).trim().toUpperCase();
   if(/^(OK|SÍ|SI|ENTREGADO|ENGRASADA)$/.test(t))return 'ok';
-  if(/^(NO|FALLA|EN PARO)$/.test(t))return 'bad';
+  if(/^(NO|FALLA|EN PARO|NO LIBERADA)$/.test(t))return 'bad';
   if(/^(PENDIENTE|EN PROCESO)$/.test(t))return 'warn';
   if(t==='N/A')return 'na';
   return '';
@@ -101,22 +101,23 @@ function cambiarClaveTablet(input){
   if(!c)toast('Escriba de 1 a 4 letras o números.');else if(store.set(KEYS.tabletKey,c))toast('Los siguientes folios llevan '+c+'.');
   renderClaveTablet();
 }
-function currentFolio(){
-  const key=KEYS.folioCounter;let n=Number(store.get(key,'0'));if(!Number.isSafeInteger(n)||n<0)n=0;
-  const date=new Date(),year=date.getFullYear();
-  const yearKey=KEYS.folioYear,oldYear=Number(store.get(yearKey,'0'));
-  if(oldYear!==year){n=0;store.set(yearKey,String(year))}
+/* El folio que sigue, sin gastarlo. */
+function folioLibre(){
+  let n=Number(store.get(KEYS.folioCounter,'0'));if(!Number.isSafeInteger(n)||n<0)n=0;
+  const year=new Date().getFullYear();
+  if(Number(store.get(KEYS.folioYear,'0'))!==year)n=0;
   /* Si el reloj saltó de año y regresó, el contador empezó de cero: se sigue después del mayor que ya se usó. */
   const pre='MTTO-'+year+'-'+claveTablet()+'-';
-  getRecent().forEach(r=>{const f=String(r.folio||'');if(f.indexOf(pre)===0)n=Math.max(n,Number(f.slice(pre.length))||0)});
-  n++;store.set(key,String(n));
-  return pre+String(n).padStart(5,'0');
+  getRecent().concat(Preventivos.todos()).forEach(r=>{const f=String(r.folio||'');if(f.indexOf(pre)===0)n=Math.max(n,Number(f.slice(pre.length))||0)});
+  return pre+String(n+1).padStart(5,'0');
 }
-function singleReportDoc(rows,extraMeta){
+function apartarFolio(folio){store.set(KEYS.folioYear,folio.split('-')[1]);store.set(KEYS.folioCounter,String(Number(folio.split('-').pop())))}
+function currentFolio(){const f=folioLibre();apartarFolio(f);return f}
+function singleReportDoc(rows,extraMeta,sinLiberar){
   const sp=splitReportRows(rows);
   const title=isDaily()?'REPORTE DE CHEQUEO DIARIO':'REPORTE DE MANTENIMIENTO PREVENTIVO';
   const folio=currentReportFolio||currentFolio();
-  return[[title,'',3],['Folio',folio,2],...sp.meta,...(extraMeta||[]).map(m=>[m[0],m[1],2]),['Campo / componente','Resultado / valor',4],...sp.body.map(r=>[r[0],r[1]||'—',r[2]])];
+  return[[title,'',3],...(sinLiberar?[['Liberación','NO LIBERADA',2]]:[]),['Folio',folio,2],...(currentReportRevision>1?[['Revisión','Revisión '+currentReportRevision,2]]:[]),...sp.meta,...(extraMeta||[]).map(m=>[m[0],m[1],2]),['Campo / componente','Resultado / valor',4],...sp.body.map(r=>[r[0],r[1]||'—',r[2]])];
 }
 function batchExcelRows(folio){
   const rows=[['REPORTE DE CHEQUEO DIARIO','',3],...(folio?[['Folio',folio,2]]:[]),['Fecha de generación',new Date().toLocaleString('es-MX'),2],['Total de informes',String(DailyBatch.reports.length),2]];
@@ -406,27 +407,25 @@ async function generateExports(rows,baseName,choice,sig,ids=[]){
   return results;
 }
 async function send(){
-  const b=$('sendBtn')||$('confirmActionBtn');b.disabled=true;currentReportFolio='';
+  const b=$('sendBtn')||$('confirmActionBtn');b.disabled=true;currentReportFolio='';currentReportRevision=1;
   try{
     b.innerHTML='<span class="spin"></span>Generando…';
-    if(!isDaily()){
+    if(isDaily())await generarDiario();
+    else{
       if(!$('releaseMachineStatus').value){$('releaseMachineStatus').focus();throw new Error('Indica cómo funciona la máquina en la línea antes de liberar.')}
-      updateReleaseField();appendFinalReleaseRows();saveDraft();
+      if(!await Preventivos.liberar())return;
     }
-    const fallas=puntosEnFalla(),conTarea=quiereSeguimiento(fallas);
-    currentReportFolio=currentFolio();const baseName=fileName();
-    const resolvedRows=await resolveReportEvidence(Runtime.rows.slice(1));
-    const exportRows=singleReportDoc(resolvedRows,[]);
-    const results=await generateExports(exportRows,baseName,selectedExport('exportChoice'),isDaily()?null:{ccm:Signatures.ccm,responsable:Signatures.responsable,production:Signatures.production},maquinasDe({code:Runtime.code,machine:Runtime.machine}));
-    showDone(results,'Reporte generado');
-    addRecent({id:currentReportFolio,folio:currentReportFolio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:Runtime.area,m:Runtime.machine||'',maquinaId:maquinaId(Runtime.code,Runtime.machine),w:fmtD($('d').value)+' '+$('t').value,k:Runtime.checkType,rows:exportRows});
-    if(conTarea)crearSeguimiento(fallas,currentReportFolio);
-    store.del(draftStorageKey());store.set(KEYS.preventiveDrafts,JSON.stringify(draftIndex().filter(x=>x.key!==draftStorageKey())));
-    /* El reporte ya incrustó las fotos: se borra lo guardado para que el siguiente preventivo
-       de esta máquina no herede fotos ni refacciones. Lo que está en memoria se conserva
-       para "Volver a editar reporte" hasta que se abra otro formato. */
-    if(!isDaily()){try{await clearPreventiveWorkspace(Runtime.code,Runtime.machine||Runtime.area)}catch(e){toast('Reporte generado, pero no se pudo limpiar la evidencia guardada de la máquina.')}}
     renderSavedPreventiveDraftCount();buzz([20,50,20]);history.replaceState({s:'done'},'');show('done');
-  }catch(e){toast(e.message||'No se pudo generar el archivo.');buzz([30,40,30])}
-  finally{b.disabled=false;b.textContent=isDaily()?'Generar reporte':'Liberar y generar reporte'}
+  }catch(e){const m=e&&e.message||'No se pudo generar el archivo.';if(/^No se (liberó|guardó)/.test(m))alert(m);else toast(m);buzz([30,40,30])}
+  finally{b.disabled=false;b.textContent=isDaily()?'Generar reporte':textoLiberar()}
+}
+async function generarDiario(){
+  const fallas=puntosEnFalla(),conTarea=quiereSeguimiento(fallas);
+  currentReportFolio=currentFolio();
+  const exportRows=singleReportDoc(await resolveReportEvidence(Runtime.rows.slice(1)),[]);
+  const results=await generateExports(exportRows,fileName(),selectedExport('exportChoice'),null,maquinasDe({code:Runtime.code,machine:Runtime.machine}));
+  showDone(results,'Reporte generado');
+  addRecent({id:currentReportFolio,folio:currentReportFolio,n:results.map(r=>r.name).join(', '),files:exportFiles(results),a:Runtime.area,m:Runtime.machine||'',maquinaId:maquinaId(Runtime.code,Runtime.machine),w:fmtD($('d').value)+' '+$('t').value,k:Runtime.checkType,rows:exportRows});
+  if(conTarea)crearSeguimiento(Runtime.captura,fallas,currentReportFolio,$('obs').value.trim());
+  store.del(draftStorageKey());
 }

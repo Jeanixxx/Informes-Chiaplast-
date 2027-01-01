@@ -68,7 +68,7 @@ async function recorrerRenglones(archivos,hacer){
 }
 async function revisarRespaldo(lista){
   const archivos=[...lista].sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0),s=N.sumador();
-  const d={claves:{},fotos:[],notas:[]},ev=new Set();let inicio=null,fin=null,faltan=0;
+  const d={claves:{},fotos:[],notas:[],preventivos:[]},ev=new Set();let inicio=null,fin=null,faltan=0;
   const mal=()=>{throw new Error(RESPALDO_MALO)};
   await recorrerRenglones(archivos,l=>{
     if(fin)mal();
@@ -79,7 +79,7 @@ async function revisarRespaldo(lista){
       if(o.v>N.V||Number(o.esquema)>STORAGE_VERSION)throw new Error('El respaldo se hizo con una versión más nueva de la app. Actualiza la app y vuelve a intentar. No se cambió nada.');
       inicio=o;
     }else if(o.t==='clave'){if(!N.esClave(o.k)||typeof o.v!=='string')mal();d.claves[o.k]=o.v}
-    else if(o.t==='foto'){if(!o.r||typeof o.r.key!=='string')mal();d.fotos.push(o.r)}
+    else if(o.t==='foto'){if(!o.r||typeof o.r.key!=='string')mal();(N.esPreventivo(o.r)?d.preventivos:d.fotos).push(o.r)}
     else if(o.t==='nota'){if(!o.r||typeof o.r.id!=='string')mal();d.notas.push(o.r)}
     else if(o.t==='evidencia'){if(!N.NOMBRE_EVIDENCIA.test(o.n)||typeof o.b!=='string'||!o.b||!/^[A-Za-z0-9+/]+={0,2}$/.test(o.b)||o.b.length%4)mal();ev.add(o.n)}
     else if(o.t==='falta')faltan++;
@@ -148,7 +148,7 @@ function escribirClaves(claves,marca){
   const hoy=N.leerClaves();
   if(Object.keys(hoy).length!==Object.keys(claves).length||Object.keys(claves).some(k=>hoy[k]!==claves[k]))throw new Error('No se guardaron todos los datos.');
 }
-async function poner(estado,marca){await escribirBase(N.BASES.fotos,estado.fotos);await escribirBase(N.BASES.notas,estado.notas);escribirClaves(estado.claves,marca)}
+async function poner(estado,marca){await escribirBase(N.BASES.fotos,estado.fotos);await escribirBase(N.BASES.notas,estado.notas);if(estado.preventivos)await escribirBase(N.BASES.preventivos,estado.preventivos);escribirClaves(estado.claves,marca)}
 
 /* Fotografías nativas: se agregan sin tocar las que ya existen. Si el nombre está ocupado por otra foto, Android da uno nuevo. */
 async function escribirEvidencias(r,nuevas){
@@ -184,7 +184,7 @@ function cuidarFolio(nuevas,antes){
 function mismosDatos(a,b){
   const j=x=>JSON.stringify(x),k=Object.keys(a.claves);
   return k.length===Object.keys(b.claves).length&&k.every(x=>a.claves[x]===b.claves[x])
-    &&['fotos','notas'].every(t=>a[t].length===b[t].length&&a[t].every((r,i)=>j(r)===j(b[t][i])));
+    &&['fotos','notas','preventivos'].every(t=>a[t].length===b[t].length&&a[t].every((r,i)=>j(r)===j(b[t][i])));
 }
 async function restaurar(){
   const r=respaldoListo;if(!r||respaldoOcupado)return;
@@ -196,7 +196,7 @@ async function restaurar(){
     const cambios=await escribirEvidencias(r,nuevasEv);
     respaldoOcupar(true,'Restaurando. No cierres la app…');
     if(!mismosDatos(antes,await N.leerTodo()))throw new Error('Algo se guardó mientras se copiaban las fotos. Vuelve a intentar.');
-    const despues={claves:cuidarFolio(cambiarTexto(r.datos.claves,cambios),antes.claves),fotos:cambiarTexto(r.datos.fotos,cambios),notas:cambiarTexto(r.datos.notas,cambios)};
+    const despues={claves:cuidarFolio(cambiarTexto(r.datos.claves,cambios),antes.claves),fotos:cambiarTexto(r.datos.fotos,cambios),notas:cambiarTexto(r.datos.notas,cambios),preventivos:cambiarTexto(r.datos.preventivos,cambios)};
     const d={numero:Date.now().toString(36),estado:'aplicando',fecha:Date.now(),nuevasEv};
     await empezarDiario(d,antes,despues);diario=d;
     localStorage.setItem(RESPALDO_CLAVES.marca,d.numero+':aplicando');
@@ -289,7 +289,7 @@ function renderRespaldo(){
 }
 /* Cada arranque: conteo tras actualizar, primer día con registros y aviso de respaldo atrasado. */
 async function revisarRespaldoAlAbrir(){
-  const c=N.contar(await N.leerTodo()),vigilar=['folios','borradores','especiales','calendario','tablero','refacciones','tareas','recordatorios'];
+  const c=N.contar(await N.leerTodo(true)),vigilar=['folios','preventivos','borradores','especiales','calendario','tablero','refacciones','tareas','recordatorios'];
   let previo=null;try{previo=JSON.parse(store.get(RESPALDO_CLAVES.conteo,'null'))}catch(e){}
   const anotar=x=>store.set(RESPALDO_CLAVES.conteo,JSON.stringify({version:appVersion(),conteo:x}));
   if(recuperarRestauracion.aviso){
@@ -302,7 +302,7 @@ async function revisarRespaldoAlAbrir(){
     if(menos.length)alert('Después de actualizar hay menos registros que antes:\n\n'+menos.map(k=>N.NOMBRES[k]+': '+previo.conteo[k]+' antes, '+c[k]+' ahora').join('\n')+'\n\nNo borres nada. En Herramientas puedes restaurar un respaldo.');
   }
   anotar(c);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!respaldoOcupado)N.leerTodo().then(d=>anotar(N.contar(d))).catch(()=>{})});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!respaldoOcupado)N.leerTodo(true).then(d=>anotar(N.contar(d))).catch(()=>{})});
   if(!Object.values(c).some(Boolean))return;
   if(!store.get(RESPALDO_CLAVES.desde,''))store.set(RESPALDO_CLAVES.desde,String(Date.now()));
   const hoy=new Date().toDateString(),dias=diasSinRespaldo();

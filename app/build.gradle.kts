@@ -15,8 +15,8 @@ val hasCompleteReleaseSigningValues = releaseSigningValues.all { !it.isNullOrBla
 require(!hasReleaseSigningValues || hasCompleteReleaseSigningValues) {
     "Release signing requires ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
 }
-/* Versión: se cambia solo aquí y solo sube. 1.3.0 -> 10300. Las compilaciones viejas llegaron al código 84. */
-val appVersion = "1.3.0"
+/* Versión: se cambia solo aquí y solo sube. 1.4.0 -> 10400. Las compilaciones viejas llegaron al código 84. */
+val appVersion = "1.4.0"
 val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
 android {

@@ -1,4 +1,4 @@
-const HELP={"menu": "Chequeo diario: elige una máquina, captura y termina; luego otra máquina o termina para generar un solo documento. Los datos se guardan en este dispositivo.", "dailyArea": "Elige el área y la máquina. Lo que dejaste a medias aparece arriba, en «Sin terminar». Puedes agregar tantas máquinas como quieras en un solo reporte.", "dailyMachine": "Toca una máquina para capturarla. ✓ indica que ya está en el reporte. Si no aparece, usa \"Otra máquina\".", "dailyBatch": "Aquí ves las máquinas del reporte. Agrega otra, edita o elimina. \"Terminar y guardar\" crea un solo documento y lo guarda en Descargas/Chiaplast.", "form": "Completa los campos en rojo y continúa.", "notes": "Las notas y fotos se conservan 30 días. Tres días antes la app avisa; con «Conservar» se quedan hasta que las elimines.", "reminders": "Los avisos se programan en Android por máquina, fecha y hora.", "kanban": "Organiza tareas de mantenimiento por estado.", "preventiveBoard": "Toca una máquina para marcar su preventivo del mes con la fecha elegida. Se guarda solo en este dispositivo; cambia de mes con las flechas y exporta el CSV si quieres un respaldo.", "preventiveDrafts": "Consulta qué preventivos siguen en captura y cuáles esperan liberación final.", "weeklyCalendar": "Arrastra una máquina a un día o tócala y luego toca «+ Agregar aquí». Una máquina puede ir en varios días, pero solo una vez por día. Todo se guarda en este dispositivo.", "plano": "Toca un área para acercarte y una máquina para abrirla. En verde, las que ya tienen su preventivo del mes en el Tablero mensual. Desde ahí empiezas un preventivo o un chequeo diario.", "releaseFinal": "Comprueba la máquina trabajando en producción, registra comentarios y agrega las firmas opcionales antes de generar el reporte."};
+const HELP={"menu": "Chequeo diario: elige una máquina, captura y termina; luego otra máquina o termina para generar un solo documento. Los datos se guardan en este dispositivo.", "dailyArea": "Elige el área y la máquina. Lo que dejaste a medias aparece arriba, en «Sin terminar». Puedes agregar tantas máquinas como quieras en un solo reporte.", "dailyMachine": "Toca una máquina para capturarla. ✓ indica que ya está en el reporte. Si no aparece, usa \"Otra máquina\".", "dailyBatch": "Aquí ves las máquinas del reporte. Agrega otra, edita o elimina. \"Terminar y guardar\" crea un solo documento y lo guarda en Descargas/Chiaplast.", "form": "Completa los campos en rojo y continúa.", "notes": "Las notas y fotos se conservan 30 días. Tres días antes la app avisa; con «Conservar» se quedan hasta que las elimines. Abajo está el historial: ahí se corrige un folio, se ven sus revisiones y se saca el archivo para Statistics.", "reminders": "Los avisos se programan en Android por máquina, fecha y hora.", "kanban": "Organiza tareas de mantenimiento por estado.", "preventiveBoard": "El tablero se llena solo al liberar cada preventivo. Toque una máquina para ver su folio, hacer el preventivo o marcar que ya se hizo sin formato. «No liberada» quiere decir que sigue faltando.", "preventiveDrafts": "Consulta qué preventivos siguen en captura y cuáles esperan liberación final.", "weeklyCalendar": "Arrastra una máquina a un día o tócala y luego toca «+ Agregar aquí». Una máquina puede ir en varios días, pero solo una vez por día. Al liberar su preventivo esa semana, la tarjeta se marca sola. Todo se guarda en este dispositivo.", "plano": "Toca un área para acercarte y una máquina para abrirla. En verde, las que ya tienen su preventivo del mes en el Tablero mensual. Desde ahí empiezas un preventivo o un chequeo diario.", "releaseFinal": "Comprueba la máquina trabajando en producción, registra comentarios y agrega las firmas opcionales antes de generar el reporte."};
 function showHelp(){const a=document.querySelector('.screen.active');$('helpText').textContent=HELP[a&&a.id]||HELP.menu;$('helpModal').hidden=false}
 document.querySelectorAll('.screen:not(.splash):not(.login) .bar').forEach(b=>{const h=document.createElement('button');h.className='iconbtn';h.style.cssText='width:38px;height:38px;font-size:17px;margin-left:auto';h.textContent='?';h.setAttribute('aria-label','Ayuda');h.onclick=showHelp;b.appendChild(h)});
 const AppState={session:false,user:'',settings:{},history:[]};
@@ -28,6 +28,9 @@ function show(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   $(id).classList.add('active');
   const b=$(id).querySelector('.body'); if(b) b.scrollTop=0;
+  if(['form','confirm','releaseFinal'].includes(id))pintarCorreccion();
+  if(id==='form'&&!isDaily())pintarNombres('pmHizo',true);
+  if(id==='releaseFinal'){pintarNombres('releaseLibero');pintarLiberar()}
   if(id==='menu'){renderRecent();renderHomeFollowup();renderSavedPreventiveDraftCount()}
   if(id==='preventiveDrafts')renderSavedPreventiveDrafts();
   if(id==='specialWorks')specialRender();
@@ -40,7 +43,7 @@ function show(id){
   if(id==='dailyArea')renderDailyDrafts();
   if(id==='dailyBatch') renderDailyBatch();
   if(id==='kanban') renderKanban();
-  if(id==='notes'){renderNotes();renderRecent('notesRecent','notesHistorySearch')}
+  if(id==='notes'){pintarEnvio();renderNotes();renderRecent('notesRecent','notesHistorySearch')}
   if(id==='reminders'){
     const when=reminderDefault();$('reminderDate').min=when.date;
     if(!$('reminderDate').value)$('reminderDate').value=when.date;
@@ -309,6 +312,7 @@ function review(){
   const dailyMeasurements=isDaily()&&isExt();
   const rows=[['Área',Runtime.area+' ('+Runtime.code+')'],['Máquina',Runtime.machine||Runtime.area],['Fecha',fmtD(d)],['Hora',t]];
   if(!isDaily()){
+    rows.push(['Quién lo hizo',$('pmHizo').value.trim()||'Sin dato']);
     if($('pmStartDate').value||$('pmStartTime').value)rows.push(['Inicio de mantenimiento',($('pmStartDate').value?fmtD($('pmStartDate').value):'')+' '+$('pmStartTime').value]);
     if($('pmStopDate').value||$('pmStopTime').value)rows.push(['Parada / término de mantenimiento',($('pmStopDate').value?fmtD($('pmStopDate').value):'')+' '+$('pmStopTime').value]);
     const downtime=downtimeMinutes();if(downtime!=null)rows.push(['Tiempo muerto total',formatDowntime(downtime)]);
@@ -340,7 +344,8 @@ function review(){
     go('dailyBatch');toast('Máquina agregada.');return;
   }
   $('sum').innerHTML=rows.map(r=>{if(r[2])return '<div class="h2">'+esc(r[0])+'</div>';const failure=/^(NO|FALLA|EN PARO)$/i.test(String(r[1]||'').trim());return '<div class="row'+(failure?' row-failure':'')+'"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'}).join('');
-  currentReportFolio='';$('fn').textContent=fileName()+'-MTTO-…';
+  const corrige=!isDaily()&&Preventivos.ver(Runtime.captura);
+  currentReportFolio=corrige?corrige.folio:'MTTO-…';currentReportRevision=corrige?corrige.p||corrige.revision+1:1;$('fn').textContent=fileName();currentReportFolio='';currentReportRevision=1;
   $('confirmActionBtn').textContent=isDaily()?'Generar reporte':'Marcar listo para liberación';
   $('dailyExportChoice').hidden=!isDaily();
   go('confirm');
@@ -351,7 +356,7 @@ function renderReleaseSummary(){
  const rows=(Runtime.rows||[]).slice(1).filter(r=>r[2]!==5);
  box.innerHTML='<div class="release-summary-head"><b>'+esc(Runtime.machine||Runtime.area)+'</b><span>'+esc(Runtime.area)+' · '+esc(Runtime.code)+'</span></div>'+rows.slice(0,12).map(r=>'<div class="row"><span>'+esc(r[0])+'</span><b>'+esc(r[1]||'—')+'</b></div>').join('')+'<p class="muted">'+Math.max(0,rows.length-12)+' datos adicionales incluidos en el reporte final.</p>';
 }
-function syncReleaseFields(){const r=Runtime.release||{};$('releaseMachineStatus').value=r.machineStatus||'';$('releaseComments').value=r.comments||''}
+function syncReleaseFields(){const r=Runtime.release||{};if(!$('releaseLibero').value)$('releaseLibero').value=nombreUsuario();$('releaseMachineStatus').value=r.machineStatus||'';$('releaseComments').value=r.comments||''}
 /* El resultado en línea es parte de lo que se firma. Llenarlo por primera vez no es cambiarlo. */
 function cambiarResultado(){
  const antes=Runtime.release&&Runtime.release.machineStatus||'',ahora=$('releaseMachineStatus').value;
@@ -361,7 +366,7 @@ function cambiarResultado(){
  }
  updateReleaseField();
 }
-function updateReleaseField(){Runtime.release=Runtime.release||{status:'awaiting_release',machineStatus:'',comments:''};Runtime.release.machineStatus=$('releaseMachineStatus').value;Runtime.release.comments=$('releaseComments').value;saveDraft()}
+function updateReleaseField(){Runtime.release=Runtime.release||{status:'awaiting_release',machineStatus:'',comments:''};Runtime.release.machineStatus=$('releaseMachineStatus').value;Runtime.release.comments=$('releaseComments').value;saveDraft();pintarLiberar()}
 function markReadyForRelease(){
  if(isDaily())return send();
  Runtime.avisoFirmas=false;
@@ -395,7 +400,7 @@ function saveDraft(){
  const guardado=store.set(key,JSON.stringify(state));
  if(guardado&&!isDaily()){
   const all=draftIndex().filter(x=>x.key!==key);
-  all.unshift({key,area:Runtime.area,code:Runtime.code,machine:Runtime.machine||Runtime.area,maquinaId:state.maquinaId,updated:state.updated,status:(Runtime.release&&Runtime.release.status)||'in_progress'});
+  all.unshift({key,area:Runtime.area,code:Runtime.code,machine:Runtime.machine||Runtime.area,maquinaId:state.maquinaId,updated:state.updated,captura:state.captura,status:(Runtime.release&&Runtime.release.status)||'in_progress'});
   return store.set(KEYS.preventiveDrafts,JSON.stringify(all.slice(0,50)));
  }
  return guardado;
@@ -407,6 +412,7 @@ function loadDraft(){
   const s=normalizeDraft(raw),cur=s?machineCurrent(s.code,s.machine||''):null;
   const ok=!!s&&(s.code===Runtime.code||cur.code===Runtime.code)&&(s.flow||'preventive')===Runtime.checkType;
   if(ok&&s.code!==Runtime.code){s.code=cur.code;s.machine=cur.name;s.area=Runtime.area}
+  const sinQuien=!ok||!s.fields||s.fields.pmHizo===undefined; // nuevo, o de una versión que no lo preguntaba
   const keep={d:$('d').value,t:$('t').value,ccm:$('ccmName').value,resp:$('respSigName').value,production:$('productionName').value};
   setFormState(ok?s:null);
   $('d').value=$('d').value||keep.d;$('t').value=$('t').value||keep.t;
@@ -414,7 +420,8 @@ function loadDraft(){
   if(!$('respSigName').value){$('respSigName').value=keep.resp;Signatures.responsable.name=keep.resp.trim()}
   if(!$('productionName').value){$('productionName').value=keep.production;Signatures.production.name=keep.production.trim()}
   $('d').classList.remove('bad');$('t').classList.remove('bad');
-  if(hayFirmas()&&!Runtime.firmado)Runtime.firmado=huellaFirmada(); // firmado con una versión anterior
+  if(sinQuien)$('pmHizo').value=nombreUsuario();
+  if(hayFirmas()&&(!Runtime.firmado||sinQuien))Runtime.firmado=huellaFirmada(); // firmado con una versión anterior
 }
 function closeFormToTools(){
  if(isDaily()){
@@ -467,6 +474,11 @@ function restoreSignature(who,hex){
 
 
 /* Recientes */
+/* Una revisión ocupa el lugar de la anterior: un folio es un renglón. */
+function guardarEnHistorial(r){
+  const l=getRecent(),i=l.findIndex(x=>x.captura===r.captura);if(i<0){addRecent(r);return}
+  l[i]=r;store.set(KEYS.history,JSON.stringify(l));AppState.history=l;
+}
 function addRecent(r){const key=KEYS.history;if(Array.isArray(r.rows))r.rows=r.rows.filter(row=>row[2]!==5);let l=getRecent();if(!r.id)r.id=r.folio||('MTTO-'+Date.now());l.unshift(r);store.set(key,JSON.stringify(l.slice(0,500)));AppState.history=l.slice(0,500)}
 function getRecent(){try{const v=JSON.parse(store.get(KEYS.history,'[]'));return Array.isArray(v)?v:[]}catch(e){return[]}}
 function filterReportHistory(){renderRecent()}
@@ -475,7 +487,8 @@ function editGeneratedReport(){
  if(!isDaily())Runtime.reponer=true;
  show('form');toast('Puede modificar el reporte y volver a generarlo.')}
 function openHistoryReport(id){
- const r=getRecent().find(x=>x.id===id||x.folio===id);if(!r)return;
+ const r=getRecent().find(x=>x.id===id||x.folio===id);
+ if(!r){const e=Preventivos.todos().find(x=>x.folio===id&&x.revision);if(e)verRevision(e.id,e.revision);return}
  const nombres=Array.isArray(r.files)&&r.files.length?r.files.map(f=>String(f.name||'')):String(r.n||'').split(', ');
  const archivos=nombres.filter(x=>/\.(pdf|xlsx)$/i.test(x)).sort((a,b)=>/\.pdf$/i.test(b)-/\.pdf$/i.test(a));
  if(Bridge.has('openSavedReport'))for(const x of archivos)if(Bridge.openSavedReport(x,/\.pdf$/i.test(x)?PDF_MIME:XLSX_MIME)==='ok')return;
@@ -499,18 +512,25 @@ function renderRecent(targetId='recent',searchId='historySearch'){
   const target=$(targetId),search=$(searchId);
   if(!target)return;
   const q=(search&&search.value||'').trim().toLowerCase();
-  const l=getRecent().filter(r=>!q||[r.folio,r.id,r.a,r.m,r.w,r.n,r.k].join(' ').toLowerCase().includes(q));
+  const todos=getRecent(),visto=new Set(todos.map(r=>String(r.folio||r.id)));
+  /* El historial guarda los últimos 500; los preventivos más viejos siguen en el registro. */
+  Preventivos.todos().filter(e=>e.revision&&e.folio&&!visto.has(e.folio)).sort((a,b)=>b.fecha.localeCompare(a.fecha)).forEach(e=>{const m=MAQUINA.get(e.maquinaId);todos.push({id:e.folio,folio:e.folio,captura:e.id,a:m?MACHINE_DB[partesId(m.id).code].area:'',m:m?m.nombre:'',w:fmtD(e.fecha)+' '+(e.hora||''),k:'preventive'})});
+  const l=todos.filter(r=>!q||[r.folio,r.id,r.a,r.m,r.w,r.n,r.k].join(' ').toLowerCase().includes(q));
   target.innerHTML=l.length?l.map(r=>{
-    const id=esc(r.id||r.folio||'');
-    return '<button type="button" class="rec" style="width:100%;text-align:left" data-report-id="'+id+'"><span><b>'+esc(r.folio||r.id||'Reporte anterior')+' · '+esc(r.a||'')+'</b><span>'+esc(r.m||'')+' · '+esc(r.w||'')+' · '+esc(r.n||'')+'</span></span><span>'+(r.k==='daily'?'Diario':'Preventivo')+'</span></button>';
+    const id=esc(r.id||r.folio||''),e=r.k==='daily'?null:Preventivos.porHistorial(r),de=e?esc(e.id):'';
+    const marca=e?(e.revision>1?' · Revisión '+e.revision:'')+(e.estado==='no_liberada'?' · No liberada':''):'';
+    return '<div class="rec-folio"><button type="button" class="rec" style="width:100%;text-align:left" data-report-id="'+id+'"><span><b>'+esc(r.folio||r.id||'Reporte anterior')+' · '+esc(r.a||'')+esc(marca)+'</b><span>'+esc(r.m||'')+' · '+esc(r.w||'')+(r.n?' · '+esc(r.n):'')+'</span></span><span>'+(r.k==='daily'?'Diario':'Preventivo')+'</span></button>'
+      +(e?'<div class="rec-acciones"><button type="button" class="link" data-corregir="'+de+'">Corregir</button>'+Array.from({length:e.revision-1},(_,i)=>'<button type="button" class="link" data-revision="'+(i+1)+'" data-de="'+de+'">Ver revisión '+(i+1)+'</button>').join('')+'</div>':'')+'</div>';
   }).join(''):'<div class="empty">No hay reportes que coincidan con la búsqueda.</div>';
   target.querySelectorAll('[data-report-id]').forEach(btn=>btn.addEventListener('click',()=>openHistoryReport(btn.getAttribute('data-report-id'))));
+  target.querySelectorAll('[data-corregir]').forEach(btn=>btn.addEventListener('click',()=>Preventivos.corregir(btn.dataset.corregir)));
+  target.querySelectorAll('[data-revision]').forEach(btn=>btn.addEventListener('click',()=>verRevision(btn.dataset.de,+btn.dataset.revision)));
   const count=$('notesHistoryCount');
   if(targetId==='notesRecent'&&count)count.textContent=l.length+' FOLIOS';
 }
 
 /* Inicio: splash visible y restauración de sesión coherente */
-const storageReady=recuperarRestauracion().then(runStorageMigrations).catch(()=>{});
+const storageReady=recuperarRestauracion().then(runStorageMigrations).then(Preventivos.preparar).catch(()=>{});
 syncAppState();
 Promise.all([storageReady,new Promise(r=>setTimeout(r,1500))]).then(()=>{
   syncAppState();

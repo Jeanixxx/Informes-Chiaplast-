@@ -5,7 +5,9 @@
    Formato (una línea JSON por renglón, solo ASCII):
      {"t":"inicio","formato":"chiaplast-informes-respaldo","v":1,"version","creado","conteo"}
      {"t":"clave","k","v"}            una por clave de localStorage
-     {"t":"foto","r":{...}}           registros de la base de fotografías
+     {"t":"foto","r":{...}}           registros de la base de fotografías y de la de preventivos. Los de preventivos
+                                      se distinguen por su llave («preventivo…»): así la versión 1.3.0 también abre
+                                      el archivo, los guarda sin tocarlos y los devuelve en su propio respaldo
      {"t":"nota","r":{...}}           registros de la base de notas
      {"t":"evidencia","n","b"}        archivo de fotografía nativo en Base64
      {"t":"falta","n"}                fotografía mencionada cuyo archivo ya no estaba
@@ -13,7 +15,8 @@
    Sin la línea "fin", o si la suma no coincide, el archivo está incompleto. */
 const RespaldoNucleo=(()=>{
   const FORMATO='chiaplast-informes-respaldo',V=1;
-  const BASES={fotos:{nombre:'chiaplast-parts-photos-v1',almacen:'photos',id:'key'},notas:{nombre:'chiaplast-notes-v1',almacen:'notes',id:'id'}};
+  const BASES={fotos:{nombre:'chiaplast-parts-photos-v1',almacen:'photos',id:'key'},notas:{nombre:'chiaplast-notes-v1',almacen:'notes',id:'id'},preventivos:{nombre:'chiaplast-preventivos-v1',almacen:'preventivos',id:'key'}};
+  const esPreventivo=r=>/^preventivo/.test(r&&r.key||'');
   /* Propias de cada equipo: no se respaldan ni se cambian al restaurar. */
   const DEL_EQUIPO=['mtto_session','mtto_user','mtto_sidebar_collapsed','mtto_ultimo_respaldo','mtto_respaldo_desde','mtto_respaldo_aviso','mtto_conteo_version','mtto_restauracion_marca','mtto_tablet','mtto_notas_avisadas'];
   /* Solo lo que es de la app. */
@@ -30,13 +33,17 @@ const RespaldoNucleo=(()=>{
       r.onsuccess=()=>ok(r.result);r.onerror=()=>mal(r.error||new Error('No se pudieron leer las fotografías guardadas.'));
     });
   }
-  async function leerBase(base){const db=await abrir(base);try{return (await pedir(db.transaction(base.almacen,'readonly').objectStore(base.almacen).getAll()))||[]}finally{db.close()}}
+  async function leerBase(base,rango){const db=await abrir(base);try{return (await pedir(db.transaction(base.almacen,'readonly').objectStore(base.almacen).getAll(rango)))||[]}finally{db.close()}}
   function leerClaves(){
     const o={};
     for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(esClave(k))o[k]=localStorage.getItem(k)}
     return o;
   }
-  async function leerTodo(){const claves=leerClaves();return {claves,fotos:await leerBase(BASES.fotos),notas:await leerBase(BASES.notas)}}
+  /* sinFotos: para contar, no hace falta cargar las fotos de los preventivos ya liberados. */
+  async function leerTodo(sinFotos){
+    const claves=leerClaves();
+    return {claves,fotos:await leerBase(BASES.fotos),notas:await leerBase(BASES.notas),preventivos:await leerBase(BASES.preventivos,sinFotos?IDBKeyRange.bound('preventivo|','preventivo|\uffff'):undefined)};
+  }
 
   /* Suma FNV-1a de 32 bits sobre todo el texto, renglón por renglón. */
   function sumador(){
@@ -50,7 +57,7 @@ const RespaldoNucleo=(()=>{
   function evidencias(datos){
     const s=new Set(),ver=t=>{let i=0;while((i=t.indexOf(URL_EVIDENCIA,i))>=0){i+=URL_EVIDENCIA.length;const m=/^[A-Za-z0-9._%*+-]+/.exec(t.slice(i,i+200));if(m){let n=m[0];try{n=decodeURIComponent(n)}catch(e){}if(NOMBRE_EVIDENCIA.test(n))s.add(n)}}};
     const andar=x=>{if(typeof x==='string')ver(x);else if(x&&typeof x==='object')Object.values(x).forEach(andar)};
-    andar(datos.claves);andar(datos.fotos);andar(datos.notas);return [...s].sort();
+    andar(datos.claves);andar(datos.fotos);andar(datos.notas);andar(datos.preventivos);return [...s].sort();
   }
 
   const lista=(claves,k)=>{try{const v=JSON.parse(claves[k]||'[]');return Array.isArray(v)?v.filter(Boolean):[]}catch(e){return[]}};
@@ -64,6 +71,7 @@ const RespaldoNucleo=(()=>{
     const lote=lista(c,'mtto_daily_batch');
     return {
       folios:lista(c,'mtto_hist').length,
+      preventivos:new Set((d.preventivos||[]).filter(r=>r.registro&&!r.registro.baja).map(r=>r.id)).size,
       borradores:borradores.length,
       firmas:borradores.reduce((n,b)=>n+[...Object.values(b.signatures||{}),b.ccmSig,b.respSig].filter(Boolean).length,0),
       recorrido:lote.length,
@@ -77,7 +85,7 @@ const RespaldoNucleo=(()=>{
       fotos:d.fotos.reduce((n,r)=>n+deFoto(r&&r.photos),0)+d.notas.reduce((n,r)=>n+deFoto(r&&r.photos),0)+especiales.reduce((n,x)=>n+deFoto(x.photos),0)
     };
   }
-  const NOMBRES={folios:'Folios del historial',borradores:'Formatos en curso',firmas:'Firmas en formatos en curso',recorrido:'Máquinas en el recorrido diario',especiales:'Trabajos especiales',calendario:'Programados en calendario',tablero:'Marcas del tablero mensual',refacciones:'Listas de refacciones',tareas:'Tareas',recordatorios:'Recordatorios',notas:'Notas',fotos:'Fotografías'};
+  const NOMBRES={folios:'Folios del historial',preventivos:'Preventivos registrados',borradores:'Formatos en curso',firmas:'Firmas en formatos en curso',recorrido:'Máquinas en el recorrido diario',especiales:'Trabajos especiales',calendario:'Programados en calendario',tablero:'Marcas del tablero anterior',refacciones:'Listas de refacciones',tareas:'Tareas',recordatorios:'Recordatorios',notas:'Notas',fotos:'Fotografías'};
 
   function aBase64(buf){
     const b=new Uint8Array(buf),paso=0x8000-(0x8000%3);let r='';
@@ -107,6 +115,7 @@ const RespaldoNucleo=(()=>{
     await poner({t:'inicio',formato:FORMATO,v:V,version,esquema:Number(d.claves.mtto_schema_version)||0,creado:new Date().toISOString(),conteo});
     for(const k of Object.keys(d.claves))await poner({t:'clave',k,v:d.claves[k]});
     for(const r of d.fotos)await poner({t:'foto',r});
+    for(const r of d.preventivos)await poner({t:'foto',r});
     for(const r of d.notas)await poner({t:'nota',r});
     let i=0;
     for(const n of nombres){
@@ -118,5 +127,5 @@ const RespaldoNucleo=(()=>{
     return {conteo,faltan,evidencias:nombres.length-faltan,bytes:e.largo+l.length+1};
   }
   const sello=(f=new Date())=>{const p=n=>String(n).padStart(2,'0');return f.getFullYear()+'-'+p(f.getMonth()+1)+'-'+p(f.getDate())+'_'+p(f.getHours())+p(f.getMinutes())+p(f.getSeconds())};
-  return {FORMATO,V,BASES,esClave,URL_EVIDENCIA,NOMBRE_EVIDENCIA,NOMBRES,pedir,abrir,leerBase,leerClaves,leerTodo,sumador,renglon,evidencias,contar,exportar,sello};
+  return {FORMATO,V,BASES,esPreventivo,esClave,URL_EVIDENCIA,NOMBRE_EVIDENCIA,NOMBRES,pedir,abrir,leerBase,leerClaves,leerTodo,sumador,renglon,evidencias,contar,exportar,sello};
 })();

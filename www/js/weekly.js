@@ -105,6 +105,16 @@ function wkWeekInfo(mon){
   else range='Lunes '+mon.getDate()+' al domingo '+sun.getDate()+' de '+mm(mon.getMonth())+' de '+sun.getFullYear();
   return {weekNum:Math.ceil(mon.getDate()/7),month:WK_MESES[mon.getMonth()],range};
 }
+/* Cómo va una tarjeta en su semana, según el registro de preventivos: hecha cualquier día de lunes a domingo.
+   Un grupo (HORNOS ×5) está hecho cuando lo están todas sus máquinas. dia = solo si fue otro día que el programado. */
+const wkEstadoSemana=mon=>Registro.semana(Preventivos.lista(),wkKey(mon));
+function wkEstado(estado,m,day){
+  const l=maquinasDe(m).map(id=>estado.get(id)||{}),hechas=l.filter(x=>x.hecha),n=hechas.length;
+  if(n&&n===l.length){const dias=[...new Set(hechas.map(x=>x.hecha.fecha))];return{clase:'is-done',texto:dias.every(d=>d===day)?'Hecha':'Hecha el '+wkDayShort(dias.sort().pop())}}
+  const no=l.filter(x=>!x.hecha&&x.noLiberada).length;
+  if(no)return{clase:'is-no',texto:l.length>1?n+' de '+l.length+' · '+no+' no lib.':'No liberada'};
+  return n?{clase:'',texto:n+' de '+l.length+' hechas'}:{clase:'',texto:''};
+}
 /* Semanas del mes: se cuentan por su lunes, igual que el título. */
 function wkMonthMondays(mon){
   const out=[];
@@ -121,7 +131,7 @@ function renderWeekly(){
   wkUpdateMode();
   if(!Weekly.monday)Weekly.monday=wkMondayOf(new Date());
   if(!MACHINE_DB[Weekly.area])Weekly.area=Object.keys(MACHINE_DB)[0];
-  const data=wkData(),mon=Weekly.monday,info=wkWeekInfo(mon),todayKey=wkKey(new Date());
+  const data=wkData(),mon=Weekly.monday,estado=wkEstadoSemana(mon),info=wkWeekInfo(mon),todayKey=wkKey(new Date());
   /* Una selección de día que ya no existe (otra semana, quitada, deshecha) se descarta. */
   if(Weekly.move&&!(data[Weekly.move.day]||[]).some(x=>wkSame(x,Weekly.move)))Weekly.move=null;
   const sel=Weekly.sel,mv=Weekly.move;
@@ -149,9 +159,9 @@ function renderWeekly(){
       :move?(move.day===key?'<button type="button" class="wk-place wk-place-cancel" data-wk="move-cancel" data-day="'+key+'">Cancelar</button>'
         :'<button type="button" class="wk-place" data-wk="move-here" data-day="'+key+'">Mover aquí</button>'):'';
     /* Tarjeta = <div> con dos botones hermanos: el grande (seleccionar / arrastrar para mover) y ✕. */
-    const card=m=>{const picked=!!move&&move.day===key&&wkSame(move,m),attrs=' data-day="'+key+'" data-code="'+esc(m.code)+'" data-name="'+esc(m.name)+'"';
-      return '<div class="wk-item'+(picked?' is-picked':'')+'" role="listitem">'
-        +'<button type="button" class="wk-item-main" data-wk="item"'+attrs+' aria-pressed="'+picked+'" aria-label="'+esc('Mover '+m.name+', '+dayName)+'"><span class="wk-item-area">'+esc(wkLabel(m.code))+'</span><span class="wk-item-name">'+esc(m.name)+'</span></button>'
+    const card=m=>{const e=wkEstado(estado,m,key),picked=!!move&&move.day===key&&wkSame(move,m),attrs=' data-day="'+key+'" data-code="'+esc(m.code)+'" data-name="'+esc(m.name)+'"';
+      return '<div class="wk-item'+(e.clase?' '+e.clase:'')+(picked?' is-picked':'')+'" role="listitem">'
+        +'<button type="button" class="wk-item-main" data-wk="item"'+attrs+' aria-pressed="'+picked+'" aria-label="'+esc('Mover '+m.name+', '+dayName+(e.texto?'. '+e.texto:''))+'"><span class="wk-item-area">'+esc(wkLabel(m.code))+'</span><span class="wk-item-name">'+esc(m.name)+(e.texto?'<small class="wk-item-estado">'+esc(e.texto)+'</small>':'')+'</span></button>'
         +'<button type="button" class="wk-remove" data-wk="remove"'+attrs+' aria-label="'+esc('Quitar '+m.name+' ('+wkLabel(m.code)+') del '+dayName)+'">'+wkIcon('M18 6 6 18M6 6l12 12')+'</button></div>'};
     return '<section class="wk-day'+(isToday?' is-today':'')+(move&&move.day===key?' is-origin':'')+'" data-day="'+key+'" data-wk-day="'+key+'" aria-label="'+esc(longName.charAt(0).toUpperCase()+longName.slice(1)+(isToday?' (hoy)':'')+' · '+list.length+' '+(list.length===1?'máquina':'máquinas'))+'">'
       +'<div class="wk-dayhead"><span class="wk-dow">'+WK_DIA[d.getDay()]+'</span><span class="wk-num">'+d.getDate()+'</span></div>'
@@ -268,7 +278,7 @@ function wkPdfBar(c,title,range,summary){
   if(summary)c.text(797,113,summary,10.5,true,'#FFFFFF','right');
 }
 function wkPdfTable(c,mon,slice,ch,fs,spread){
-  const P=WK_PDF,top=P.tableTop,width=P.X1-P.X0,dayW=(width-P.areaW)/7;
+  const P=WK_PDF,estado=wkEstadoSemana(mon),top=P.tableTop,width=P.X1-P.X0,dayW=(width-P.areaW)/7;
   const avail=P.tableBottom-top-P.headH,spare=spread?Math.max(0,(avail-slice.reduce((n,s)=>n+s.h,0))/slice.length):0;
   const colX=i=>P.X0+P.areaW+i*dayW;
   /* Encabezado */
@@ -301,7 +311,9 @@ function wkPdfTable(c,mon,slice,ch,fs,spread){
         if(more){c.text(cx+7,cy+ch/2+fs*0.35,name,fs,true,P.gray);cy+=ch+P.gap;return}
         c.rect(cx,cy,cw,ch,{fill:'#FFFFFF',stroke:P.chipLine,lw:0.75,r:3});
         c.text(cx+7,cy+ch/2+fs*0.35,pdfFit(name,cw-7-5-box-4,fs,true),fs,true,P.navy);
-        c.rect(cx+cw-5-box,cy+(ch-box)/2,box,box,{stroke:P.navy,lw:1.1});
+        const bx=cx+cw-5-box,by=cy+(ch-box)/2,e=wkEstado(estado,{code:r.code,name},wkKey(wkAddDays(mon,i)));
+        c.rect(bx,by,box,box,e.clase==='is-done'?{fill:P.green,stroke:P.green,lw:1.1}:{stroke:P.navy,lw:1.1});
+        if(e.clase==='is-done'){c.line(bx+2.2,by+5.2,bx+4.2,by+7.3,'#FFFFFF',1.4);c.line(bx+4.2,by+7.3,bx+7.8,by+2.6,'#FFFFFF',1.4)}
         cy+=ch+P.gap;
       });
     });
@@ -314,6 +326,7 @@ function wkPdfFooter(c,page,total,generated){
   const P=WK_PDF;
   c.rect(P.X0,527,9,9,{stroke:P.navy,lw:1.1});
   c.text(P.X0+14,535,'= marcar al terminar el mantenimiento',9,false,P.gray);
+  c.rect(P.X0+190,527,9,9,{fill:P.green});c.text(P.X0+204,535,'= preventivo liberado esta semana',9,false,P.gray);
   c.line(432,528,597,528,P.navy);c.line(621,528,786,528,P.navy);
   c.text(514.5,540,'Elaboró',9,false,P.gray,'center');c.text(703.5,540,'Revisó',9,false,P.gray,'center');
   c.line(P.X0,556,P.X1,556,P.light);

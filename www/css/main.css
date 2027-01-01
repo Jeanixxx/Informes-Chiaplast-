@@ -1215,3 +1215,27 @@ input,select,textarea{border-color:var(--u-linea2)}
 .toast{background:var(--u-tinta);color:var(--u-papel)}
 .form-kicker{line-height:1.2;color:var(--u-menu-letra)}.form-bar-title h1{overflow-wrap:anywhere}
 @media(max-width:430px){.form-bar .form-kicker{font-size:13px}.form-bar button:not(.iconbtn){padding:0 10px}}
+
+/* Registro de preventivos: hoja, nombres, corrección, historial y estado en mes y semana. */
+#hoja{position:fixed;z-index:60}
+#hoja .plano-hoja{max-width:640px}
+#hoja .confirm-summary{margin-top:8px}
+.pm-acciones{flex-wrap:wrap}
+.pm-acciones .btn{flex:1 1 200px}
+.pm-hoja-fecha{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.nombres{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.nombres[hidden]{display:none}
+.nombres button{min-height:42px;padding:0 14px;border:1px solid var(--u-linea2);border-radius:var(--u-r);background:var(--u-papel);color:var(--u-tinta);font-size:15px;font-weight:600}
+.nombres button[aria-pressed=true]{border-color:var(--u-azul);background:var(--u-azul-suave);color:var(--u-azul-letra)}
+.correccion{margin:0 0 14px;padding:12px 14px;border-left:4px solid var(--u-aten-vivo);border-radius:var(--u-r);background:var(--u-aten-suave);color:var(--u-aten);font-size:15px;font-weight:600;line-height:1.4}
+.correccion[hidden]{display:none}
+.rec-folio{margin-bottom:6px}
+.rec-acciones{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 9px}
+.rec-acciones .link{min-height:42px;padding:0 4px;font-size:14px}
+.pm-cell.is-no{border-color:var(--u-aten);background:var(--u-aten-suave)}
+.pm-cell.is-no small{color:var(--u-aten)}
+.wk-item.is-done{border-color:var(--u-bien);background:var(--u-bien-suave)}
+.wk-item.is-no{border-color:var(--u-aten);background:var(--u-aten-suave)}
+.wk-item-estado{display:block;font-size:13px;font-weight:700;color:var(--u-gris)}
+.wk-item.is-done .wk-item-estado{color:var(--u-bien)}
+.wk-item.is-no .wk-item-estado{color:var(--u-aten)}

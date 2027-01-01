@@ -2,15 +2,37 @@
 const kanbanKey=()=>KEYS.kanban;
 function loadKanban(){try{const a=JSON.parse(store.get(kanbanKey(),'[]'));return Array.isArray(a)?a:[]}catch(e){return[]}}
 function saveKanban(a){return store.set(kanbanKey(),JSON.stringify(a))}
-/* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez. */
-function crearSeguimiento(fallas,folio){
-  const tasks=loadKanban(),machine=Runtime.machine||Runtime.area||'',origen=Runtime.captura;
-  const details=['Folio '+folio,'En falla: '+fallas.join(', '),$('obs').value.trim()].filter(Boolean).join('\n');
-  const ya=tasks.find(t=>t.origen===origen&&(t.status||'todo')!=='done');
-  if(ya)ya.details=details;
-  else tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title:'Seguimiento · '+machine,area:[Runtime.area,machine&&machine!==Runtime.area?machine:''].filter(Boolean).join(' · '),maquinaId:maquinaId(Runtime.code,Runtime.machine),due:'',details,status:'todo',created:Date.now(),origen});
-  if(saveKanban(tasks))toast(ya?'La tarea de seguimiento quedó al día.':'Tarea creada en el tablero Kanban.');
+const nuevaTarea=x=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),due:'',status:'todo',created:Date.now(),...x});
+const tareaAbierta=(tasks,origen)=>tasks.find(t=>t.origen===origen&&(t.status||'todo')!=='done');
+function guardarTarea(tasks,machine,details,aviso){
+  if(saveKanban(tasks))toast(aviso);
   else alert('No se guardó la tarea de seguimiento de '+machine+'. El dispositivo está lleno.\n\nAnótela antes de salir:\n'+details);
+}
+/* Tarea que nace de una falla al liberar. `origen` evita repetirla si el reporte se corrige y se genera otra vez. */
+function crearSeguimiento(origen,fallas,folio,nota,de={area:Runtime.area,code:Runtime.code,machine:Runtime.machine}){
+  const tasks=loadKanban(),machine=de.machine||de.area||'',ya=tareaAbierta(tasks,origen);
+  const details=['Folio '+folio,'En falla: '+fallas.join(', '),nota].filter(Boolean).join('\n');
+  if(ya)ya.details=details;
+  else tasks.push(nuevaTarea({title:'Seguimiento · '+machine,area:[de.area,machine&&machine!==de.area?machine:''].filter(Boolean).join(' · '),maquinaId:maquinaId(de.code,de.machine),details,origen}));
+  guardarTarea(tasks,machine,details,ya?'La tarea de seguimiento quedó al día.':'Tarea creada en el tablero Kanban.');
+}
+/* Un preventivo no liberado deja un solo pendiente, el mismo aunque se corrija; al liberarse, se termina solo. */
+function tareasDelPreventivo(rec){
+  const r=rec.registro,de=rec.estado||{},machine=de.machine||de.area||'',fallas=Registro.enFalla(r);
+  const tasks=loadKanban(),suya=tasks.find(t=>t.origen===r.id&&t.noLiberada);
+  if(r.estado==='no_liberada'){
+    const ya=suya||tareaAbierta(tasks,r.id);
+    const details=['Folio '+r.folio,[r.resultado,r.ccm==='No aprobado'?'CCM no aprobó':''].filter(Boolean).join('. '),fallas.length?'En falla: '+fallas.join(', '):'',r.comentarios,r.observaciones].filter(Boolean).join('\n'),title='No liberada · '+machine;
+    if(ya){Object.assign(ya,{title,details,noLiberada:true});if(ya.status==='done')ya.status='todo'}
+    else tasks.push(nuevaTarea({title,area:[de.area,machine&&machine!==de.area?machine:''].filter(Boolean).join(' · '),maquinaId:r.maquinaId,details,origen:r.id,noLiberada:true}));
+    guardarTarea(tasks,machine,details,ya?'El pendiente de Kanban quedó al día.':'Quedó un pendiente en Kanban.');
+    return;
+  }
+  if(suya&&(suya.status||'todo')!=='done'){
+    suya.details+='\nLiberada el '+fmtD(r.fecha)+', revisión '+r.revision+' de '+r.folio+'.';
+    saveKanban(tasks);moveKanbanTask(suya.id,'done');
+  }
+  if(rec.tarea)crearSeguimiento(r.id,fallas,r.folio,(de.fields&&de.fields.obs||'').trim(),de);
 }
 function addKanbanTask(){
   const title=$('kanbanTitle').value.trim();if(!title){toast('Escribe el nombre de la tarea.');$('kanbanTitle').focus();return}

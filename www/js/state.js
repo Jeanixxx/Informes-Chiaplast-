@@ -21,9 +21,9 @@ function resetRuntime(flow,ctx={}){
 }
 
 const FORM_FIELDS={
-  text:['d','t','obs','pmStartDate','pmStartTime','pmStopDate','pmStopTime','motorHz','ccmApproval','ccmName','pmObservations','respSigName','productionName','releaseMachineStatus','releaseComments'],
+  text:['d','t','obs','pmStartDate','pmStartTime','pmStopDate','pmStopTime','motorHz','ccmApproval','ccmName','pmObservations','respSigName','productionName','releaseMachineStatus','releaseComments','pmHizo','releaseLibero'],
   choice:['gType','gStatus'],
-  pmOnly:['pmStartDate','pmStartTime','pmStopDate','pmStopTime','motorHz','ccmApproval','ccmName','pmObservations','respSigName','productionName']
+  pmOnly:['pmStartDate','pmStartTime','pmStopDate','pmStopTime','motorHz','ccmApproval','ccmName','pmObservations','respSigName','productionName','pmHizo','releaseLibero']
 };
 
 function getFormState(){
@@ -31,7 +31,9 @@ function getFormState(){
     updated:Date.now(),fields:{},choices:{},ext:extState(),signatures:{},photos:{},release:Runtime.release||{status:'in_progress',machineStatus:'',comments:''}};
   FORM_FIELDS.text.forEach(id=>{const el=$(id);if(el&&!(daily&&FORM_FIELDS.pmOnly.includes(id)))s.fields[id]=el.value});
   FORM_FIELDS.choice.forEach(id=>{s.choices[id]=$(id).dataset.v||''});
-  if(!daily){s.captura=Runtime.captura;s.signatures={ccm:Signatures.ccm.hex,responsable:Signatures.responsable.hex,production:Signatures.production.hex};s.firmado=Runtime.firmado||''}
+  if(!daily){s.captura=Runtime.captura;s.signatures={ccm:Signatures.ccm.hex,responsable:Signatures.responsable.hex,production:Signatures.production.hex};s.firmado=Runtime.firmado||'';
+    /* Borrador de una corrección: qué revisión ya tiene documento. */
+    const e=Preventivos.ver(s.captura);if(e&&e.revision)s.corrige=e.revision}
   return s;
 }
 

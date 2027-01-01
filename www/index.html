@@ -212,6 +212,7 @@
     <div class="steps-l"><span>01 · Captura</span><span>02 · Revisión</span></div>
   </div>
   <div class="body form-body">
+    <p class="correccion" data-correccion hidden></p>
     <section class="form-section">
       <div class="form-section-heading"><span>01</span><div><h2>Datos del reporte</h2><p>Fecha y hora del recorrido o intervención</p></div></div>
       <div class="card form-card">
@@ -226,6 +227,7 @@
     <section class="form-section form-preventive-section">
       <div class="form-section-heading"><span>02</span><div><h2>Intervención preventiva</h2><p>Tiempo, frecuencia y observaciones</p></div></div>
       <div class="card form-card" id="preventiveTimesCard" hidden>
+        <div class="f"><label for="pmHizo">Quién lo hizo</label><input id="pmHizo" maxlength="160" autocomplete="off" placeholder="Nombre de quien hizo el preventivo" oninput="saveDraft();pintarNombres('pmHizo',true)"><div id="pmHizoNombres" class="nombres" role="group" aria-label="Nombres de este equipo" hidden></div><small>Si fueron varios, sepárelos con coma.</small></div>
         <h3>Tiempo de intervención</h3>
         <div class="two">
           <div class="f"><label for="pmStartDate">Fecha de inicio</label><input id="pmStartDate" type="date" onchange="saveDraft();updateDowntimeTotal()"></div>
@@ -326,6 +328,7 @@
     <div class="steps-l"><span>01 · Captura</span><span class="current">02 · Revisión</span></div>
   </div>
   <div class="body confirm-body">
+    <p class="correccion" data-correccion hidden></p>
     <div class="confirm-intro"><span class="eyebrow">ANTES DE ENVIAR A LIBERACIÓN</span><h2>Verifique la captura preventiva</h2><p>Al marcarlo como listo, el formato pasará a la segunda etapa. Todavía no se generará ningún archivo.</p></div>
     <div class="card confirm-card">
       <div id="sum" class="confirm-summary"></div>
@@ -356,6 +359,7 @@
     <div class="steps-l"><span>01 · Preventivo listo</span><span class="current">02 · Liberación final</span></div>
   </div>
   <div class="body release-body">
+    <p class="correccion" data-correccion hidden></p>
     <div class="confirm-intro"><span class="eyebrow">VERIFICACIÓN EN PRODUCCIÓN</span><h2>Comprobar funcionamiento de la máquina</h2><p>Revise el equipo trabajando en la línea de producción. Registre el resultado y los comentarios; las firmas son opcionales.</p></div>
     <div class="card confirm-card"><div id="releaseSummary" class="confirm-summary"></div></div>
     <div class="card form-card release-card">
@@ -363,6 +367,7 @@
         <select id="releaseMachineStatus" onchange="cambiarResultado()"><option value="">Seleccionar resultado de verificación</option><option value="Funcionando correctamente en línea">Funcionando correctamente en línea</option><option value="Funciona con observaciones">Funciona con observaciones</option><option value="No funciona / requiere ajuste">No funciona / requiere ajuste</option><option value="No fue posible comprobar">No fue posible comprobar</option></select>
       </div>
       <div class="f"><label for="releaseComments">Comentarios de liberación final</label><textarea id="releaseComments" rows="4" placeholder="Describa cómo se encontró la máquina trabajando en producción, pruebas realizadas y observaciones..." oninput="updateReleaseField()"></textarea></div>
+      <div class="f"><label for="releaseLibero">Quién libera</label><input id="releaseLibero" maxlength="80" autocomplete="off" placeholder="Nombre de quien libera la máquina" oninput="saveDraft();pintarNombres('releaseLibero')"><div id="releaseLiberoNombres" class="nombres" role="group" aria-label="Nombres de este equipo" hidden></div></div>
       <div class="f"><label for="ccmApproval">Visto bueno de CCM (opcional)</label><select id="ccmApproval" onchange="updateReleaseField()"><option value="">Pendiente de visto bueno</option><option value="Aprobado">Aprobado</option><option value="No aprobado">No aprobado</option></select></div>
     </div>
         <section class="form-section form-signature-section">
@@ -459,16 +464,15 @@
         <strong id="pmMonthLabel"></strong>
         <button type="button" onclick="pmShiftMonth(1)" aria-label="Mes siguiente">›</button>
       </div>
-      <label class="pm-date" for="pmDate">Fecha del check <input id="pmDate" type="date" onchange="pmSetDate(this.value)"></label>
+      <label class="pm-date" for="pmDate">Fecha para marcar sin formato <input id="pmDate" type="date" onchange="pmSetDate(this.value)"></label>
       <div class="pm-actions">
-        <button type="button" class="btn btn-p" onclick="pmSaveNow()">Guardar</button>
         <button type="button" class="btn btn-s" onclick="pmExportCsv()">Exportar CSV</button>
         <button type="button" class="btn btn-s" onclick="pmResetMonth()">Reiniciar mes</button>
       </div>
     </div>
     <div class="pm-summary" aria-live="polite"><b id="pmSummaryText"></b><div class="pm-track"><div class="pm-fill" id="pmSummaryFill" style="width:0"></div></div><small id="pmSavedAt"></small></div>
     <div id="pmPlant" class="pm-plant"></div>
-    <p class="pm-note">Toca una máquina para marcar que ya tiene su preventivo del mes (se registra con la fecha elegida arriba). Vuelve a tocarla para quitar el check. Los cambios se guardan solos en este dispositivo.</p>
+    <p class="pm-note">Se llena solo: una máquina queda hecha al liberar su preventivo. Toque una para ver su folio, hacer el preventivo o marcar que ya se hizo sin formato.</p>
     <section class="pm-stats" id="pmStats" aria-label="Estadísticas del mes"></section>
   </div>
 </section>
@@ -485,7 +489,7 @@
     <h1>Plano de la planta<small id="planoMes"></small></h1>
   </header>
   <div class="body" id="planoCuerpo">
-    <p class="plano-leyenda"><i aria-hidden="true"></i>Con preventivo este mes<i class="plano-falta" aria-hidden="true"></i>Pendiente</p>
+    <p class="plano-leyenda"><i aria-hidden="true"></i>Con preventivo este mes<i class="plano-no" aria-hidden="true"></i>No liberada<i class="plano-falta" aria-hidden="true"></i>Pendiente</p>
     <div id="planoDibujo"></div>
   </div>
   <div id="planoHoja" class="plano-tapa" hidden onclick="if(event.target===this)history.back()"><div class="plano-hoja" role="dialog" aria-labelledby="planoHojaNombre" tabindex="-1"></div></div>
@@ -565,6 +569,7 @@
     <section class="notes-history">
       <div class="section-heading"><h2>Historial de Folios y Exportaciones</h2><span id="notesHistoryCount"></span></div>
       <div class="f history-search"><label for="notesHistorySearch">Buscar folio, máquina, área o fecha</label><input id="notesHistorySearch" type="search" placeholder="Ej. MTTO-2026-K7M-00001, DIM, BM-1" oninput="renderRecent('notesRecent','notesHistorySearch')"></div>
+      <button type="button" class="btn btn-s" id="enviarPreventivos" style="width:100%;flex:none;margin-bottom:12px" onclick="enviarPreventivos()">Enviar archivo a Statistics</button>
       <div id="notesRecent"></div>
     </section>
   </div>
@@ -626,6 +631,7 @@
   </div>
 </section>
 
+<div id="hoja" class="plano-tapa" hidden onclick="if(event.target===this)cerrarHoja()"><div class="plano-hoja" role="dialog" aria-modal="true" aria-labelledby="hojaTitulo" tabindex="-1"></div></div>
 <div id="helpModal" class="helpm" hidden onclick="this.hidden=true"><div class="helpbox"><p id="helpText"></p><button class="btn btn-p">Entendido</button></div></div>
 <div id="respaldoTapa" class="helpm" role="alertdialog" aria-label="Respaldo" hidden><div class="helpbox"></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -636,6 +642,7 @@
 <script src="js/keys.js"></script>
 <script src="js/catalogo.js"></script>
 <script src="js/machines.js"></script>
+<script src="js/registro.js"></script>
 <script src="js/signatures.js"></script>
 <script src="js/kanban.js"></script>
 <script src="js/notes.js"></script>
@@ -648,6 +655,7 @@
 <script src="js/state.js"></script>
 <script src="js/respaldo-nucleo.js"></script>
 <script src="js/respaldo.js"></script>
+<script src="js/preventivos.js"></script>
 <script src="js/weekly.js"></script>
 <script src="js/plano-datos.js"></script>
 <script src="js/plano.js"></script>
