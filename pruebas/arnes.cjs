@@ -48,11 +48,11 @@ async function boot(dev,o={}){
   w.Image=class{set src(v){this.width=800;this.height=600;setTimeout(()=>this.onload&&this.onload(),0)}};
   let trazo=0;w.fetch=async u=>{u=String(u);const b=u.startsWith('data:')?Buffer.from(u.slice(u.indexOf(',')+1),'base64'):dev.evidencia.get(decodeURIComponent(String(u).replace(NATIVO,'')));if(!b)return{ok:false,status:404};return{ok:true,blob:async()=>Object.assign(new w.Blob([b]),{arrayBuffer:async()=>new Uint8Array(b).buffer})}};w.TextDecoder=TextDecoder;w.Uint8Array=Uint8Array;
   const nat=f=>(...a)=>{if(dev.muerto)throw new Error('muerto');return f(...a)};
-  const guardar=(n,b)=>{if(b.length+dev.usado>dev.espacio)return false;let f=n,i=0;const d=n.lastIndexOf('.');while(dev.descargas.some(x=>x.name===f))f=n.slice(0,d)+' ('+(++i)+')'+n.slice(d);dev.descargas.push({name:f,b});dev.usado+=b.length;return true};
+  const guardar=(n,b)=>{if(b.length+dev.usado>dev.espacio)return false;let f=n,i=0;const d=n.lastIndexOf('.');while(dev.descargas.some(x=>x.name===f))f=n.slice(0,d)+' ('+(++i)+')'+n.slice(d);dev.descargas.push({name:f,b});dev.usado+=b.length;dev.ultimo=f;return true};
   if(!o.sinPuente){
     let sale=null,ev=null;
     const p={
-      saveReport:(n,m,b)=>{log.native.push(['saveReport',n]);return guardar(n,Buffer.from(b,'base64'))?'ok':'error'},
+      savedName:()=>dev.ultimo,saveReport:(n,m,b)=>{log.native.push(['saveReport',n]);return guardar(n,Buffer.from(b,'base64'))?'ok':'error'},
       openSavedReport:()=>'ok',shareReport:()=>'ok',printHtmlReport:()=>'ok',
       scheduleReminder:j=>{const x=JSON.parse(j);dev.alarmas[x.id]=x;return'ok'},cancelReminder:i=>{delete dev.alarmas[i];return'ok'},
       deleteEvidence:u=>{dev.evidencia.delete(decodeURIComponent(u.replace(NATIVO,'')));return'ok'},

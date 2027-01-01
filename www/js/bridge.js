@@ -6,7 +6,7 @@ const Bridge=(()=>{
     get available(){return !!native()},
     has(method){const n=native();return !!(n&&typeof n[method]==='function')}
   };
-  ['scheduleReminder','cancelReminder','saveReport','shareReport','openSavedReport','printHtmlReport','deleteEvidence','takePhoto','pickPhoto',
+  ['scheduleReminder','cancelReminder','saveReport','savedName','shareReport','openSavedReport','printHtmlReport','deleteEvidence','takePhoto','pickPhoto',
    'appInfo','backupBegin','backupAppend','backupFinish','backupCancel','evidenceBegin','evidenceAppend','evidenceFinish','evidenceCancel']
     .forEach(m=>{api[m]=(...args)=>native()[m](...args)});
   return api;

@@ -176,6 +176,8 @@ try {
   const abre = await p.ev("(()=>{const r=['A','B'].map(x=>{const n='PRUEBA-'+x+'-MTTO-2026-K7M-0000'+(x==='A'?1:2)+'.xlsx';return [Bridge.saveReport(n,XLSX_MIME,btoa(x)),n]});return JSON.stringify([...r.map(x=>x[0]),Bridge.openSavedReport('PRUEBA-NO-EXISTE.xlsx',XLSX_MIME),Bridge.openSavedReport(r[0][1],XLSX_MIME)])})()");
   ok(abre === '["ok","ok","not_found","ok"]', 'guardar y abrir un Excel por su folio: ' + abre);
   ok(descargasDe(/^PRUEBA-[AB]-MTTO/).length === 2, 'quedan dos archivos distintos, sin «(1)»');
+  const otraVez = await p.ev("(()=>{const n='PRUEBA-A-MTTO-2026-K7M-00001.xlsx';return JSON.stringify([Bridge.savedName(),Bridge.saveReport(n,XLSX_MIME,btoa('C')),Bridge.savedName(),Bridge.openSavedReport(Bridge.savedName(),XLSX_MIME)])})()");
+  ok(otraVez === '["PRUEBA-B-MTTO-2026-K7M-00002.xlsx","ok","PRUEBA-A-MTTO-2026-K7M-00001 (1).xlsx","ok"]', 'al guardar otro con el mismo nombre, Android dice con cuál quedó y ese se abre: ' + otraVez);
 
   /* 10c. Etapa 4: Android mata la app en tres puntos de la liberación. Siempre queda un folio en revisión 1. */
   ok(await p.ev("Preventivos.lista().filter(x=>x.origen==='historial').length") === 3, 'los 3 folios anteriores pasaron al registro');

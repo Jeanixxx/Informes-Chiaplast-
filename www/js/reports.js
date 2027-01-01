@@ -34,7 +34,8 @@ async function exportReport(blob,name,mime){
   if(Bridge.has('saveReport')){
     const b64=await blobBase64(blob);
     if(Bridge.saveReport(name,mime,b64)!=='ok')throw new Error('No se pudo guardar el reporte en el dispositivo.');
-    LastExports.push({name,mime,b64});
+    /* Si ya había uno con ese nombre, Android le agrega un número: se anota como quedó, para abrir ese y no el anterior. */
+    LastExports.push({name:Bridge.has('savedName')&&Bridge.savedName()||name,mime,b64});
     return 'android-saved';
   }
   const plugins=window.Capacitor&&window.Capacitor.Plugins;
@@ -425,7 +426,7 @@ async function generateExports(rows,baseName,choice,sig,ids=[]){
     const exportRows=isPdf?rows:rows.filter(r=>r[2]!==5);
     const blob=isPdf?buildPdf(exportRows,sig,{ids}):buildXlsx(exportRows,fotosDe(rows),ids,sig);
     const mode=await exportReport(blob,name,isPdf?PDF_MIME:XLSX_MIME);
-    results.push({name,format,mode});
+    results.push({name:mode==='android-saved'?LastExports[LastExports.length-1].name:name,format,mode});
   }
   return results;
 }
@@ -439,7 +440,7 @@ async function send(){
       if(!await Preventivos.liberar())return;
     }
     renderSavedPreventiveDraftCount();buzz([20,50,20]);history.replaceState({s:'done'},'');show('done');
-  }catch(e){const m=e&&e.message||'No se pudo generar el archivo.';if(/^No se (liberó|guardó)/.test(m))alert(m);else toast(m);buzz([30,40,30])}
+  }catch(e){const m=e&&e.message||'No se pudo generar el archivo.';if(/^No se (liberó|guardó|pudo abrir)/.test(m))alert(m);else toast(m);buzz([30,40,30])}
   finally{b.disabled=false;b.textContent=isDaily()?'Generar reporte':textoLiberar()}
 }
 async function generarDiario(){

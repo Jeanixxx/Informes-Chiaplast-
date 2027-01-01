@@ -182,6 +182,11 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
 
+        /** Nombre con el que quedó el último archivo de saveReport: si ya había uno igual, Android le agrega un número. */
+        private var savedReportName = ""
+
+        @JavascriptInterface fun savedName(): String = savedReportName
+
         @JavascriptInterface fun saveReport(fileName: String, mime: String, base64: String): String {
             return try {
                 val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "reporte.xlsx" }
@@ -193,9 +198,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return "error"
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return "error"
+                savedReportName = displayName(uri) ?: safeName
                 "ok"
             } catch (_: Exception) { "error" }
         }
+
+        private fun displayName(uri: Uri): String? = try {
+            contentResolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) { null }
 
         /* ----- Respaldo: un archivo de texto grande que llega por partes ----- */
         private var backupUri: Uri? = null
