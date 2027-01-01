@@ -1204,3 +1204,4 @@ input,select,textarea{border-color:var(--u-linea2)}
 .version-nueva{padding:12px 14px;border-radius:var(--u-r);border-left:4px solid var(--u-azul);background:var(--u-azul-suave);color:var(--u-tinta)}
 .version-nueva:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .version-nueva p{flex:1 1 220px;margin:0;font-size:15px;font-weight:600;line-height:1.4}
+.version-nueva[data-falta-aviso]{border-color:var(--u-aten-vivo);background:var(--u-aten-suave)}
