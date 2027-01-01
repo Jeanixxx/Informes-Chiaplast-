@@ -259,8 +259,10 @@ const draftStorageKey=()=>{
 };
 function choose(g,btn){
   const box=$(g);
-  box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===btn));
-  box.dataset.v=btn.textContent.trim(); box.classList.remove('bad'); buzz(8); saveDraft();
+  /* Donde se puede dejar vacío, tocar otra vez lo marcado lo quita. */
+  const quitar=btn.getAttribute('aria-pressed')==='true'&&!!box.closest('#ext')&&listaPorConfirmar();
+  box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===btn&&!quitar));
+  box.dataset.v=quitar?'':btn.textContent.trim(); box.classList.remove('bad'); buzz(8); saveDraft();
 }
 function selectedSegmentValue(group){
   if(!group)return '';
@@ -293,13 +295,14 @@ function review(){
     if(!type&&!isDaily()){$('gType').classList.add('bad');bad=bad||$('gType')}
     if(!st){$('gStatus').classList.add('bad');bad=bad||$('gStatus')}
   }
+  const puedeFaltar=listaPorConfirmar();
   if(!$('ext').hidden){
     document.querySelectorAll('#ext input').forEach(i=>{
       if(!isVisibleFormControl(i))return;
       const x=i.value.trim().replace(/\s+/g,'').replace(',','.');
-      if(x===''||!Number.isFinite(Number(x))){i.classList.add('bad');bad=bad||i}
+      if(x===''?!puedeFaltar:!Number.isFinite(Number(x))){i.classList.add('bad');bad=bad||i}
     });
-    if(!dailyMeasurementsForValidation)document.querySelectorAll('#ext .seg').forEach(g=>{
+    if(!dailyMeasurementsForValidation&&!puedeFaltar)document.querySelectorAll('#ext .seg').forEach(g=>{
       if(!isVisibleFormControl(g))return;
       if(!selectedSegmentValue(g)){g.classList.add('bad');bad=bad||g}
     });
@@ -308,6 +311,10 @@ function review(){
     const label=bad.getAttribute('aria-label')||bad.closest('.f')?.querySelector('label,.lbl,b')?.textContent.trim()||bad.id||'el campo señalado';
     toast('Revisa este campo: '+label+'.');
     bad.scrollIntoView({behavior:'smooth',block:'center'});buzz([30,40,30]);return;
+  }
+  if(puedeFaltar&&!hayAlgoRevisado()&&!$('obs').value.trim()&&(isDaily()||!$('pmObservations').value.trim())){
+    toast('Revise al menos un punto o escriba una observación.');
+    $('ext').scrollIntoView({behavior:'smooth',block:'start'});buzz([30,40,30]);return;
   }
   const dailyMeasurements=isDaily()&&isExt();
   const rows=[['Área',Runtime.area+' ('+Runtime.code+')'],['Máquina',Runtime.machine||Runtime.area],['Fecha',fmtD(d)],['Hora',t]];

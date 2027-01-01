@@ -40,6 +40,7 @@ jobs:
       - run: node pruebas/etapa3.test.cjs
       - run: node pruebas/ejemplo.cjs
       - run: node pruebas/etapa4.test.cjs
+      - run: node pruebas/etapa4-doc.test.cjs
 
   apk:
     runs-on: ubuntu-latest

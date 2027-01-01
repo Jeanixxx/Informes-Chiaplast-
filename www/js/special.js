@@ -71,17 +71,27 @@ function specialReportRows(j,status){
  const rows=[['FORMATO DE TRABAJO ESPECIAL · '+(status==='done'?'TÉRMINO':'PENDIENTE'),'',3],['Folio',j.id,2],['Estado',status==='done'?'TERMINADO':'PENDIENTE',2],['Prioridad',String(j.priority||'normal').toUpperCase(),2],['Área',j.areaName||j.area,2],['Máquina',j.machine,2],['Fecha de creación',specialFormatDate(j.created),2],['Responsable',j.createdBy||'—',2],['Inicio de trabajo',specialFormatDate(j.start),2]];
  if(status==='done')rows.push(['Término de trabajo',specialFormatDate(j.stop),2]);
  const listText=v=>(Array.isArray(v)?v:v?[v]:[]).filter(Boolean);
- rows.push(['Actividades por hacer','',1],...listText(j.activitiesToDo).map((v,i)=>['Actividad '+(i+1),v]),['Actividades realizadas','',1],...listText(j.activitiesDone).map((v,i)=>['Actividad '+(i+1),v]),['Tareas urgentes','',1],...listText(j.urgent).map((v,i)=>['Tarea urgente '+(i+1),v]),['Refacciones usadas','',1],...listText(j.parts).map((v,i)=>['Refacción '+(i+1),v]),['Observaciones','',1],['Detalle',j.notes||'—'],['Evidencia fotográfica','',1],['Fotos antes',String((j.photos?.before||[]).length)+' fotografía(s). Evidencia almacenada en el dispositivo.'],['Fotos después',String((j.photos?.after||[]).length)+' fotografía(s). Evidencia almacenada en el dispositivo.']);
- (j.photos?.before||[]).forEach((p,i)=>rows.push(['Referencia foto antes '+(i+1),String(p).slice(0,180)]));
- (j.photos?.after||[]).forEach((p,i)=>rows.push(['Referencia foto después '+(i+1),String(p).slice(0,180)]));
+ rows.push(['Actividades por hacer','',1],...listText(j.activitiesToDo).map((v,i)=>['Actividad '+(i+1),v]),['Actividades realizadas','',1],...listText(j.activitiesDone).map((v,i)=>['Actividad '+(i+1),v]),['Tareas urgentes','',1],...listText(j.urgent).map((v,i)=>['Tarea urgente '+(i+1),v]),['Refacciones usadas','',1],...listText(j.parts).map((v,i)=>['Refacción '+(i+1),v]),['Observaciones','',1],['Detalle',j.notes||'—'],['Evidencia fotográfica','',1],...['before','after'].map(e=>[e==='before'?'Fotos antes':'Fotos después',((j.photos&&j.photos[e]||[]).length)+' fotografía(s)']));
+ (j.photos?.before||[]).forEach((p,i)=>rows.push(['__PHOTO__ANTES '+(i+1),p,5]));
+ (j.photos?.after||[]).forEach((p,i)=>rows.push(['__PHOTO__DESPUÉS '+(i+1),p,5]));
  return rows;
+}
+/* Las fotos entran al reporte por el mismo camino que las del preventivo (reducidas y derechas). La que no se puede leer
+   no detiene el reporte: sale un renglón que dice cuál falta. */
+async function specialResolvePhotos(rows){
+ const out=[],faltan=[];
+ for(const row of rows){
+  if(row[2]!==5){out.push(row);continue}
+  try{const [foto]=await resolveReportEvidence([row]);if(!fotosDe([foto]).length)throw new Error('sin foto');out.push(foto)}
+  catch(e){const cual='Foto '+row[0].replace('__PHOTO__','').toLowerCase();faltan.push(cual);out.push([cual,'No se pudo leer. No va en este reporte.'])}
+ }
+ return {rows:out,faltan};
 }
 async function specialExport(status,j){
  j=j||specialAll().find(x=>x.id===$('specialId').value)||specialReadForm();
- const rows=specialReportRows(j,status);
  const clean=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'').toUpperCase();
  const base=clean(j.machine||'MAQUINA')+'-'+clean(j.areaName||j.area||'AREA')+'-'+fechaLocal(j.created||undefined).replaceAll('-','')+'-'+(status==='done'?'TERMINO':'PENDIENTE');
- try{const results=await generateExports(rows,base,'both',null,maquinasDe(j));toast('Formato '+(status==='done'?'de término':'de pendiente')+' generado en PDF y Excel.');return results}catch(e){toast(e?.message||'No se pudo exportar el formato.');return []}
+ try{const {rows,faltan}=await specialResolvePhotos(specialReportRows(j,status)),results=await generateExports(rows,base,'both',null,maquinasDe(j));if(faltan.length)alert('El formato se generó sin '+(faltan.length===1?'esta foto, porque no se pudo leer':'estas fotos, porque no se pudieron leer')+':\n\n'+faltan.join('\n'));toast('Formato '+(status==='done'?'de término':'de pendiente')+' generado en PDF y Excel.');return results}catch(e){toast(e?.message||'No se pudo exportar el formato.');return []}
 }
 async function specialComplete(){
  const id=$('specialId').value,all=specialAll(),i=all.findIndex(x=>x.id===id);
