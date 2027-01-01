@@ -235,7 +235,7 @@ const Envios=(()=>{
   function pintar(){
     const s=Nube.sesion(),e=s&&estado(),nuevo=avisoNuevo(),a=ajustes();
     const corto=$('nubeCorto');corto.hidden=!s;if(s){corto.textContent=e.corto;corto.classList.toggle('mal',!!e.mal)}
-    const titulo=$('sidebarEstado');titulo.textContent=s?'Con copia en la nube':'Datos locales';titulo.parentNode.title=titulo.textContent;
+    const titulo=$('sidebarEstado');titulo.textContent=s?'Conectada a la nube':'Datos locales';titulo.parentNode.title=titulo.textContent;
     document.querySelectorAll('[data-version-nueva]').forEach(x=>{x.hidden=!nuevo;if(nuevo)x.firstElementChild.textContent='Hay una versión nueva ('+nuevo.version+').'+(nuevo.notas?' '+nuevo.notas:'')});
     const entrar=!s||s.vencida;$('nubeEntrar').hidden=!entrar;$('nubeConectada').hidden=!s;$('nubeOpciones').hidden=!s;
     if(entrar){
