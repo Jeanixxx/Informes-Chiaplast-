@@ -179,6 +179,9 @@ try {
   const otraVez = await p.ev("(()=>{const n='PRUEBA-A-MTTO-2026-K7M-00001.xlsx';return JSON.stringify([Bridge.savedName(),Bridge.saveReport(n,XLSX_MIME,btoa('C')),Bridge.savedName(),Bridge.openSavedReport(Bridge.savedName(),XLSX_MIME)])})()");
   ok(otraVez === '["PRUEBA-B-MTTO-2026-K7M-00002.xlsx","ok","PRUEBA-A-MTTO-2026-K7M-00001 (1).xlsx","ok"]', 'al guardar otro con el mismo nombre, Android dice con cuál quedó y ese se abre: ' + otraVez);
 
+  /* «Abrir con» quedó encima de la app: si sigue ahí, Android no vuelve a arrancarla después de matarla. */
+  intenta('shell', 'input', 'keyevent', 'BACK'); await espera(1000); intenta('shell', 'am', 'force-stop', 'com.android.intentresolver'); await espera(1000);
+
   /* 10c. Etapa 4: Android mata la app en tres puntos de la liberación. Siempre queda un folio en revisión 1. */
   ok(await p.ev("Preventivos.lista().filter(x=>x.origen==='historial').length") === 3, 'los 3 folios anteriores pasaron al registro');
   const TRABA = '{const t=Date.now();while(Date.now()-t<30000);}';
