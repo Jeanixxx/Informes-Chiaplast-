@@ -13,7 +13,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const PERMITIDAS = ['authorization', 'apikey', 'content-type'];
 const COLECCION = { tarea: 'kanban', recordatorio: 'reminders' };
 /* Los únicos campos que salen hacia una tablet. */
-const SE_VEN = ['id', 'title', 'machine', 'machineLabel', 'due', 'owner', 'details', 'status', 'date', 'time', 'done', 'createdAt', 'tarea'];
+const SE_VEN = ['id', 'title', 'machine', 'machineLabel', 'due', 'owner', 'details', 'status', 'date', 'time', 'done', 'createdAt', 'tarea', 'estadoEn', 'editadoEn', 'updatedAt'];
 const pausa = ms => new Promise(r => setTimeout(r, ms));
 /* Como escribe jsonb::text: con un espacio después de cada coma y cada dos puntos. */
 const jsonb = v => Array.isArray(v) ? '[' + v.map(jsonb).join(', ') + ']' : v && typeof v === 'object' ? '{' + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ': ' + jsonb(x)).join(', ') + '}' : JSON.stringify(v);
