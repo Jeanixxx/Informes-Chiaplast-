@@ -42,6 +42,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingCameraFile: File? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val printViews = mutableListOf<WebView>()
+    private var pageReady = false
+    private var reminderToOpen: String? = null
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) copyAndReturnEvidence(uri, "Imagen adjunta")
@@ -89,7 +91,8 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                handleNotificationIntent(intent)
+                pageReady = true
+                openPendingReminder()
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -110,6 +113,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         webView.addJavascriptInterface(ChiaplastBridge(this), "ChiaplastNative")
+        /* Si Android la cerró y la está rehaciendo, este es el intent de la primera vez: ese aviso ya se abrió. El toque nuevo llega por onNewIntent. */
+        if (savedInstanceState == null) handleNotificationIntent(intent)
         webView.loadUrl(APP_ASSETS + "www/index.html")
         requestNotificationPermissionIfNeeded()
     }
@@ -117,29 +122,26 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (::webView.isInitialized) handleNotificationIntent(intent)
+        handleNotificationIntent(intent)
     }
 
-    private fun handleNotificationIntent(source: Intent?) {
-        val id = source?.getStringExtra("open_reminder_id") ?: return
-        source.removeExtra("open_reminder_id")
-        webView.post {
-            webView.evaluateJavascript("window.openReminderFromNotification && window.openReminderFromNotification(${JSONObject.quote(id)})", null)
-        }
+    private fun handleNotificationIntent(source: Intent) {
+        reminderToOpen = source.getStringExtra("open_reminder_id") ?: return
+        openPendingReminder()
     }
 
+    /** Al tocar una notificación con la app cerrada, Android avisa antes de que exista la página: se guarda hasta que termine de cargar. */
+    private fun openPendingReminder() {
+        val id = reminderToOpen ?: return
+        if (!pageReady) return
+        reminderToOpen = null
+        webView.evaluateJavascript("window.openReminderFromNotification && window.openReminderFromNotification(${JSONObject.quote(id)})", null)
+    }
+
+    /** La página revisa los permisos y las alarmas. También pasa por aquí al cerrar la pregunta de un permiso. */
     override fun onResume() {
         super.onResume()
-        if (::webView.isInitialized && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
-            val statePrefs = getSharedPreferences("chiaplast_native_state", MODE_PRIVATE)
-            if (alarm.canScheduleExactAlarms() && !statePrefs.getBoolean("exact_alarm_permission", false)) {
-                webView.post { webView.evaluateJavascript("window.syncNativeReminders && window.syncNativeReminders()", null) }
-                statePrefs.edit().putBoolean("exact_alarm_permission", true).apply()
-            } else if (!alarm.canScheduleExactAlarms()) {
-                statePrefs.edit().putBoolean("exact_alarm_permission", false).apply()
-            }
-        }
+        if (pageReady) webView.evaluateJavascript("window.syncNativeReminders && window.syncNativeReminders()", null)
     }
 
     @Suppress("DEPRECATION")
@@ -156,7 +158,7 @@ class MainActivity : AppCompatActivity() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = android.app.NotificationChannel(
-                "chiaplast_reminders", "Recordatorios de mantenimiento",
+                ReminderScheduler.CHANNEL, "Recordatorios de mantenimiento",
                 android.app.NotificationManager.IMPORTANCE_HIGH
             )
             channel.description = "Avisos locales de tareas y mantenimiento"
@@ -172,12 +174,6 @@ class MainActivity : AppCompatActivity() {
                 val dateTime = LocalDateTime.parse(item.getString("when"), DateTimeFormatter.ISO_LOCAL_DATE_TIME)
                 val atMillis = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 if (atMillis <= System.currentTimeMillis()) return "error"
-                val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) {
-                    /* "callado": lo pide una lista que llegó de la nube; no se saca a la persona de donde está. */
-                    if (!item.optBoolean("callado")) runOnUiThread { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
-                    return "permission_required"
-                }
                 ReminderScheduler.schedule(context, item, atMillis)
                 "ok"
             } catch (_: Exception) { "error" }
@@ -185,6 +181,30 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface fun cancelReminder(id: String): String {
             ReminderScheduler.cancel(context, id)
+            return "ok"
+        }
+
+        /** Qué deja hacer Android hoy: enseñar notificaciones, el canal de los recordatorios y alarmas a la hora exacta. */
+        @JavascriptInterface fun reminderStatus(): String = JSONObject()
+            .put("notificaciones", ReminderScheduler.canNotify(context))
+            .put("canal", ReminderScheduler.channelOpen(context))
+            .put("exacta", ReminderScheduler.canBeExact(context))
+            .toString()
+
+        /** Abre el ajuste de lo que falta, lo más importante primero. */
+        @JavascriptInterface fun openReminderSettings(): String {
+            val screen = when {
+                !ReminderScheduler.canNotify(context) -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                !ReminderScheduler.channelOpen(context) -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, ReminderScheduler.CHANNEL)
+                else -> Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+            }
+            runOnUiThread {
+                try { startActivity(screen) } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(context, "Ábralo en Ajustes, Aplicaciones, Chiaplast", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
             return "ok"
         }
 

@@ -235,6 +235,7 @@ async function recuperarRestauracion(){
   if(d.estado!=='aplicando'&&store.get(RESPALDO_CLAVES.marca,'')===d.numero+':'+d.estado){
     if(!d.avisado){
       const [van,otros]=await Promise.all((d.estado==='aplicado'?['despues','antes']:['antes','despues']).map(leerDiario));
+      if(d.estado==='aplicado')Pendientes.callar();
       d.avisado=true;await anotarDiario(d).catch(()=>{});
       if(d.estado==='revertido')quitarEvidencias(d.nuevasEv);
       const ids=x=>{try{return JSON.parse(x.claves[KEYS.reminders]||'[]').map(i=>i.id)}catch(e){return[]}},quedan=new Set(ids(van));
@@ -297,7 +298,6 @@ async function revisarRespaldoAlAbrir(){
     if(recuperarRestauracion.aviso==='aplicado')store.del(KEYS.notesWarned);
     if(recuperarRestauracion.aviso==='aplicado')alert('Respaldo restaurado.\n\n'+Object.keys(N.NOMBRES).filter(k=>c[k]).map(k=>N.NOMBRES[k]+': '+c[k]).join('\n'));
     else alert('La restauración no se completó. Todo quedó como estaba antes.');
-    syncNativeReminders();
   }else if(previo&&previo.version!==appVersion()&&previo.conteo){
     const menos=vigilar.filter(k=>(previo.conteo[k]||0)>c[k]);
     if(menos.length)alert('Después de actualizar hay menos registros que antes:\n\n'+menos.map(k=>N.NOMBRES[k]+': '+previo.conteo[k]+' antes, '+c[k]+' ahora').join('\n')+'\n\nNo borres nada. En Herramientas puedes restaurar un respaldo.');

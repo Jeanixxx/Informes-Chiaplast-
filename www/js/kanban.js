@@ -48,19 +48,20 @@ function addKanbanTask(){
   if(!saveKanban(tasks))return;
   $('kanbanTitle').value='';$('kanbanArea').value='';$('kanbanDue').value='';$('kanbanDetails').value='';Pendientes.alarmas();renderKanban();toast('Tarea agregada al tablero.');
 }
+const avisosDe=(reminders,task)=>reminders.filter(r=>r.taskId===task.id||r.id===task.reminderId);
 function moveKanbanTask(id,status){
   const tasks=loadKanban(),task=tasks.find(x=>x.id===id);if(!task)return;
   const terminada=task.status==='done';task.status=status;if(!saveKanban(tasks))return;
-  /* Sus avisos se completan con ella y se reabren con ella. */
-  const reminders=loadReminders(),linked=reminders.filter(r=>r.taskId===id||r.id===task.reminderId),pasa=status==='done'?'done':'pending';
-  if((status==='done'||terminada)&&linked.some(r=>(r.status||'pending')!==pasa)){linked.forEach(r=>{r.status=pasa});saveReminders(reminders)}
+  /* Terminarla da por atendidos sus avisos abiertos y los marca. Al reabrirla regresan solo esos, no los que ya estaban atendidos. */
+  const reminders=loadReminders(),suyos=avisosDe(reminders,task),cambian=status==='done'?suyos.filter(r=>r.status!=='done'):terminada?suyos.filter(r=>r.status==='done'&&r.conTarea):[];
+  if(cambian.length){cambian.forEach(r=>{if(status==='done')Object.assign(r,{status:'done',conTarea:true});else{r.status='pending';delete r.conTarea}});saveReminders(reminders)}
   Pendientes.alarmas();renderKanban();renderReminders();renderHomeFollowup();
 }
 function deleteKanbanTask(id){
   const tasks=loadKanban(),task=tasks.find(x=>x.id===id);if(!task)return;
   if(Pendientes.fijo('tarea',task)){toast('Se elimina en Statistics.');return}
   if(!saveKanban(tasks.filter(t=>t.id!==id)))return;
-  const reminders=loadReminders(),linked=reminders.filter(r=>r.taskId===id||r.id===task.reminderId);
+  const reminders=loadReminders(),linked=avisosDe(reminders,task);
   if(linked.length){linked.forEach(r=>{delete r.taskId});saveReminders(reminders)}
   Pendientes.alarmas();renderKanban();renderReminders();renderHomeFollowup();toast('Tarea eliminada; sus avisos se conservaron.');
 }

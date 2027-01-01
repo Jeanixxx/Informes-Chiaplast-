@@ -40,14 +40,16 @@ Hace falta Statistics 1.8.0 y haber corrido `supabase/etapa-7/1-pendientes.sql`.
 - **Suena:** un recordatorio, a su fecha y hora (sin hora, 8:00 a. m.); una tarea con fecha límite, ese día a las 8:00 a. m. si no está terminada. Solo lo de las áreas elegidas en la tarjeta **Nube** y lo de toda la planta; lo demás se ve, no suena. Lo que se pone en la misma tablet suena siempre.
 - Si en la computadora se atiende, se termina, se elimina o cambia de fecha, la alarma se quita o se mueve cuando llega la lista. Lo que se atiende en una tablet se apaga en las demás igual.
 - Si llega uno con su hora ya pasada no suena: se avisa una vez en pantalla y queda «Vencido».
-- Android acepta 500 alarmas por app. Se ponen las 400 más próximas; las demás entran al abrir la app.
+- Android acepta 500 alarmas por app. Se ponen hasta 400: primero lo de esta tablet y lo de Statistics, por hora, y al final lo de otras tablets, que nunca ocupa más de 100. Las demás dicen «Se programa más adelante» y entran al abrir la app. «Programado» quiere decir que su alarma está puesta.
+- Atender un aviso termina su tarea solo si no le quedan otros abiertos. Terminar una tarea atiende sus avisos abiertos; al reabrirla regresan esos, no los que ya estaban atendidos.
 - Lo que nació en Statistics dice «De Statistics». Aquí se mueve, se termina y se le programa aviso; el texto se cambia y se elimina en Statistics.
-- Se envían también «No liberada · …» y «Seguimiento · …», y su término. Un pendiente sin máquina siempre se envía; uno de un área que no está elegida se queda en la tablet.
+- Se envían también «No liberada · …» y «Seguimiento · …», y su término. Uno nuevo de un área que no está elegida se queda en la tablet; sin máquina, siempre se envía. Los cambios, términos y bajas de algo que ya está en la nube se envían siempre.
 - Lo de antes de conectar se cuenta con «de antes, sin enviar». Solo se ofrecen los que no están terminados.
-- Si se cambió lo mismo en los dos lados, gana el cambio más nuevo. La regla está en `www/js/pendientes-regla.js` y es la de `src/domain/pendientes.js` de Statistics; las dos se prueban con `envios-casos.json`.
-- El respaldo lleva los pendientes, no los cambios sin enviar. Restaurar no manda nada, y al llegar la lista queda como esté en la nube.
+- Si la nube no acepta uno, por largo u otro motivo, la tarjeta **Nube** y el mismo pendiente lo dicen. Al corregirlo viaja otra vez; los demás no se detienen.
+- Si se cambió lo mismo en los dos lados, gana el cambio más nuevo. Cada cambio dice además qué tenía la tablet a la vista, para que el reloj adelantado de una computadora no lo borre. La regla está en `www/js/pendientes-regla.js` y es la de `src/domain/pendientes.js` de Statistics; las dos se prueban con `envios-casos.json`.
+- El respaldo lleva los pendientes, no los cambios sin enviar. Restaurar no manda nada, y al llegar la lista queda como esté en la nube. En una tablet sin conectar, lo que ya andaba en la nube se ve pero no suena hasta conectarla.
 
-Con el interruptor **Enviar a la nube** apagado no se envía ni se recibe.
+Con el interruptor **Enviar a la nube** apagado, desconectada o con la sesión vencida no se envía ni se recibe; lo que ya llegó sigue sonando, y la tarjeta lo dice.
 
 ## Nube de trabajo y nube de prueba
 La dirección de la nube de trabajo está solo en `app/src/release/assets/www/js/nube-config.js`, que va en la versión final. **Informes Prueba** no la trae y no la acepta: pide la dirección y la clave pública de una nube de prueba. Gradle detiene la compilación si esto no se cumple.
@@ -71,4 +73,4 @@ Pruebas: `npm install --no-save jsdom@31.3.0 fake-indexeddb@6.2.9`, y luego `nod
 ## Permisos y límites
 Internet y estado de la red se usan solo para la nube. Dentro de la app solo se abre la app: la página no carga nada de fuera (regla de contenido en `www/index.html`) y cualquier otra dirección se ignora.
 
-Android 13+ solicita permiso de notificaciones. Android 12+ puede pedir autorización de alarmas exactas en Ajustes. Si el usuario la niega, los avisos no se programan: la app lo dice y Recordatorios abre Ajustes. «Forzar cierre» borra las alarmas en Android; se ponen otra vez al abrir la app. La optimización de batería del fabricante también puede afectar avisos. Validar en un dispositivo real antes de uso en planta.
+Android 13+ solicita permiso de notificaciones. Android 12+ puede pedir autorización de alarmas exactas en Ajustes. Sin la primera los avisos no suenan; sin la segunda suenan con retraso. Mientras falte una, Recordatorios y la tarjeta **Nube** lo dicen, con un botón que abre ese ajuste, y Statistics sabe si en esa tablet suenan. Si la tablet estaba apagada a la hora de un aviso, suena al encenderla si no pasaron más de 24 horas. «Forzar cierre» borra las alarmas en Android; se ponen otra vez al abrir la app, igual que al encender, al actualizar y al cambiar la hora. La optimización de batería del fabricante también puede afectar avisos. Validar en un dispositivo real antes de uso en planta.

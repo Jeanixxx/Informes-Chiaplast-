@@ -57,6 +57,8 @@ for (const [tam, width, height, colorScheme] of [['tel', 412, 892, 'light'], ['t
       nube.poner('recordatorio', { ...de, id: 'f4', title: 'Revisar extintores', machine: '', machineLabel: 'General', date: await dia(2), time: '', details: 'Los de las dos naves.', done: false });
       nube.poner('recordatorio', { ...de, id: 'f5', title: 'Pedir aceite', machine: '', machineLabel: 'General', date: await dia(-1), time: '12:00', done: false });
       await ya("(async()=>{root('kanban');$('kanbanTitle').value='Pedir tornillos M8';$('kanbanArea').value='DIM · BM-1';addKanbanTask()})()"); await ya('Envios.ahora()'); await foto('pendientes-llegaron');
+      /* Como en una tablet sin permiso de notificaciones */
+      await ya("(()=>{window.ChiaplastNative={reminderStatus:()=>JSON.stringify({notificaciones:false,canal:true,exacta:false})};root('reminders')})()"); await foto('avisos-sin-permiso'); await tarjeta('nube-sin-permiso'); await ya("(()=>{delete window.ChiaplastNative;Pendientes.pintarFalta();root('kanban')})()");
       for (const x of ['kanbanTodo', 'kanbanDoing']) { await ya(`$('${x}').scrollIntoView({block:'center'})`); await foto('kanban-statistics-' + x.slice(6).toLowerCase()); }
       await ya("root('reminders');$('reminderList').scrollIntoView()"); await foto('recordatorios-statistics'); await ya("$('reminderList').lastElementChild.scrollIntoView()"); await foto('recordatorios-statistics-fin');
       await tarjeta('nube-areas'); await ya("$('nubeAreas').scrollIntoView({block:'center'})"); await foto('nube-areas-abajo');

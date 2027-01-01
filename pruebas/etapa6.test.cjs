@@ -177,7 +177,7 @@ const candados=()=>{let cola=Promise.resolve(),ocupado=0;return{request(_,o,f){i
     igual(prev(nube).filter(x=>x.registro.id===viejo).map(x=>x.registro.revision),[1,2],'corregir un folio viejo manda también su revisión 1');ok(/^2 de antes/.test(a.$('nubeAntesTexto').textContent),'y ya no cuenta como de antes');
     /* apagado */
     a.ev("root('tools')");a.$('nubeActiva').checked=false;a.$('nubeActiva').dispatchEvent(new a.w.Event('change'));await termino(a);const k=nube.envios.size;a.ev("root('menu')");for(const m of ['BM-3','BM-4','BM-5'])await liberar(a,m);await termino(a);
-    ok(nube.envios.size===k&&estado(a)==='Envío apagado, 3 guardados en la tablet'&&a.$('nubeAhora').disabled,'apagado: guarda y no manda');a.close();a=await abrir(d,{now:'2027-01-05T12:00:00-06:00'});await termino(a);ok(nube.envios.size===k,'ni al abrir otra vez');
+    ok(nube.envios.size===k&&estado(a)==='Envío apagado, 3 guardados en la tablet. Mientras tanto no envía ni recibe; lo que ya llegó sigue sonando.'&&a.$('nubeAhora').disabled,'apagado: guarda y no manda');a.close();a=await abrir(d,{now:'2027-01-05T12:00:00-06:00'});await termino(a);ok(nube.envios.size===k,'ni al abrir otra vez');
     a.ev("root('tools');Envios.encender(true)");await termino(a);ok(nube.envios.size===k+3&&/^Todo enviado/.test(estado(a)),'al prenderlo, llega todo');
     /* lo de antes */
     a.answers=[false];a.click('Enviar también lo de antes');await termino(a);ok(nube.envios.size===k+3&&/Son 2 registros/.test(a.log.confirms.at(-1)[0]),'«Enviar también lo de antes» dice cuántos y pregunta');

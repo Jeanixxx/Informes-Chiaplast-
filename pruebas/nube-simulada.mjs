@@ -73,8 +73,9 @@ export function crearNube({ clave = CLAVE, vida = 3600 } = {}) {
     const f = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e?.fecha ?? ''), d = f && new Date(Date.UTC(+f[1], f[2] - 1, +f[3]));
     if (e?.fecha != null && !(d && d.toISOString().slice(0, 10) === e.fecha)) mal(f ? `date/time field value out of range: "${e.fecha}"` : `invalid input syntax for type date: "${e.fecha}"`);
     for (const c of ['llave', 'clase', 'fecha', 'registro']) if (e?.[c] == null) mal(`null value in column "${c}" of relation "chiaplast_tablet_envios" violates not-null constraint`);
-    const regla = c => mal(`new row for relation "chiaplast_tablet_envios" violates check constraint "chiaplast_tablet_envios_${c}_check"`);
+    const regla = (c, fin = '_check') => mal(`new row for relation "chiaplast_tablet_envios" violates check constraint "chiaplast_tablet_envios_${c}${fin}"`);
     if ([...k].length < 3 || [...k].length > 300) regla('llave'); if (!['preventivo', 'recorrido', ...(nube.sinPendientes ? [] : ['pendiente'])].includes(e.clase)) regla('clase'); if (typeof e.registro !== 'object' || Array.isArray(e.registro)) regla('registro');
+    if (e.clase === 'pendiente' && Buffer.byteLength(jsonb(e.registro)) > 20000) regla('pendiente_corto', '');
   }
   function enviar(quien, d) {
     const t = nube.tablets.get(quien), lista = d.p_envios;
@@ -93,14 +94,17 @@ export function crearNube({ clave = CLAVE, vida = 3600 } = {}) {
   function pendientes(quien, d) {
     const t = nube.tablets.get(quien), ahora = nube.ahora(), dias = k => ahora - k * 864e5, hora = new Date(ahora).toISOString();
     if (!t?.activa) return ok({ code: '42501', message: 'Esta cuenta no es de una tablet activa.' }, 403);
-    Object.assign(t, { pendientes_en: hora, visto_en: hora, areas: d.p_areas && d.p_areas.slice(0, 20).map(a => corto(a, 10)) });
+    Object.assign(t, { pendientes_en: hora, visto_en: hora, suena: d.p_suena ?? null, areas: d.p_areas && d.p_areas.slice(0, 20).map(a => corto(a, 10)) });
     const filas = [...nube.filas].map(([id, f]) => ({ id, ...f })).filter(f => f.collection === 'kanban' || f.collection === 'reminders').sort((a, b) => b.actualizado_en - a.actualizado_en), hecho = f => f.record.status === 'done' || f.record.done === true;
+    /* Lo que nadie ha recogido no caduca: hasta 400 por tablet, los más nuevos, y solo de las activas. */
+    const recogido = e => { const f = nube.filas.get(e.registro.nube); return !!f && (f.deleted || (typeof f.record?.envio === 'number' && f.record.envio >= e.orden)); }, cuantos = {};
+    const sueltos = [...nube.envios.values()].reverse().filter(e => e.clase === 'pendiente' && nube.tablets.get(e.usuario)?.activa && !recogido(e) && (cuantos[e.usuario] = (cuantos[e.usuario] || 0) + 1) <= 400).reverse();
     return ok({
       hora,
       pendientes: filas.filter(f => !f.deleted && f.record && typeof f.record === 'object' && !(hecho(f) && f.actualizado_en < dias(30))).slice(0, 1000)
         .map(f => ({ nube: f.id, tipo: f.collection === 'kanban' ? 'tarea' : 'recordatorio', actualizado: f.clientUpdatedAt, envio: f.record.envio ?? null, registro: Object.fromEntries(Object.entries(f.record).filter(([k]) => SE_VEN.includes(k))) })),
       borrados: filas.filter(f => f.deleted && f.actualizado_en > dias(90)).slice(0, 2000).map(f => f.id),
-      envios: [...nube.envios.values()].filter(e => e.clase === 'pendiente' && Date.parse(e.recibido_en) > dias(30)).slice(-2000).map(({ orden, recibido_en, registro }) => ({ orden, recibido_en, registro })),
+      envios: sueltos.map(({ orden, recibido_en, registro }) => ({ orden, recibido_en, registro })),
     });
   }
   function atender({ metodo, ruta, busca, cab, cuerpo }) {
@@ -114,10 +118,13 @@ export function crearNube({ clave = CLAVE, vida = 3600 } = {}) {
     if (rpc) {
       if (!a) return ok({ code: 'PGRST301', message: 'No suitable key or wrong key type' }, 401);
       if (a.vence <= nube.ahora()) return ok({ code: 'PGRST303', message: 'JWT expired' }, 401);
-      const f = { chiaplast_tablet_senal: [senal, 'p_equipo,p_pendientes,p_version'], chiaplast_tablet_enviar: [enviar, 'p_envios,p_equipo,p_version'], ...(nube.sinPendientes ? {} : { chiaplast_tablet_pendientes: [pendientes, 'p_areas'] }) }[rpc];
+      const f = { chiaplast_tablet_senal: [senal, 'p_equipo,p_pendientes,p_version'], chiaplast_tablet_enviar: [enviar, 'p_envios,p_equipo,p_version'], ...(nube.sinPendientes ? {} : { chiaplast_tablet_pendientes: [pendientes, 'p_areas,p_suena'] }) }[rpc];
+      if (f?.[0] === pendientes) d = { p_suena: null, ...d }; // tiene valor de fábrica: se puede omitir
       if (!f || nube.sinBuzon || Object.keys(d).sort().join() !== f[1]) return ok({ code: 'PGRST202', message: `Could not find the function public.${rpc} in the schema cache` }, 404);
       if (nube.apagados && f[0] === pendientes) return ok({ code: '42501', message: 'permission denied for function ' + rpc }, 403);
+      /* jsonb no acepta el carácter nulo ni medio emoji. */
       if (/\\u0000/.test(cuerpo)) return ok({ code: '22P05', message: 'unsupported Unicode escape sequence', details: '\\u0000 cannot be converted to text.' }, 400);
+      if (/\\ud[89a-f][0-9a-f]{2}/.test(JSON.stringify(d))) return ok({ code: '22P02', message: 'invalid input syntax for type json', details: 'Unicode low surrogate must follow a high surrogate.' }, 400);
       return f[0](a.usuario, d);
     }
     const v = /^\/storage\/v1\/object\/(authenticated|sign)\/chiaplast-versiones\/([\w.-]+)$/.exec(ruta);

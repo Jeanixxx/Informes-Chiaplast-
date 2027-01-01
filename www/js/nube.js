@@ -106,8 +106,8 @@ const Nube=(()=>{
   const senal=pendientes=>llamar('/rest/v1/rpc/chiaplast_tablet_senal',{cuerpo:deSenal(pendientes)});
   const enviar=envios=>llamar('/rest/v1/rpc/chiaplast_tablet_enviar',{cuerpo:{p_equipo:claveTablet(),p_version:appVersion(),p_envios:envios}});
 
-  /* Siempre la lista completa de pendientes. areas: null = todas. */
-  const pendientes=areas=>llamar('/rest/v1/rpc/chiaplast_tablet_pendientes',{cuerpo:{p_areas:areas}});
+  /* Siempre la lista completa de pendientes. areas: null = todas. suena: si aquí un aviso puede sonar; null = no se sabe. */
+  const pendientes=(areas,suena=null)=>llamar('/rest/v1/rpc/chiaplast_tablet_pendientes',{cuerpo:{p_areas:areas,p_suena:suena}});
 
   /* ---------- Versión nueva ---------- */
   const avisoVersion=()=>llamar('/storage/v1/object/authenticated/chiaplast-versiones/informes.json',{metodo:'GET'});

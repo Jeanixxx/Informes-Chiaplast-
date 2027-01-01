@@ -78,7 +78,7 @@ const Envios=(()=>{
     const malas=new Map((await enBase('readonly',t=>t.getAll(rango('mal|'+a.url+'|')))).filter(x=>x.version===appVersion()).concat(rechazadas.filter(x=>x.url===a.url)).map(x=>[x.llave,x]));
     (await dePreventivos()).concat(await deRecorridos(),sueltos).forEach(x=>{
       if(ya.has(x.llave)||confirmadas.has(a.url+'|'+x.llave))return;
-      const bien=Registro.esFecha(x.fecha),area=!a.areas||a.areas.includes(x.area)||(x.clase==='pendiente'&&!x.area); // uno sin máquina es de toda la planta
+      const bien=Registro.esFecha(x.fecha),area=!a.areas||a.areas.includes(x.area)||(x.clase==='pendiente'&&!x.area); // sin máquina, o ya está en la nube
       if(!a.antes&&x.cuando<a.desde){if(bien&&area)r.antes++}
       else if(!bien)r.sinFecha++;
       else if(!area)r.otras++;
@@ -105,7 +105,7 @@ const Envios=(()=>{
       envios.forEach(llave=>{if(!/^pendiente\|/.test(llave))s.put({key:'ok|'+url+'|'+llave,llave,t});s.delete('mal|'+url+'|'+llave)});
       malas.forEach(m=>s.put({key:'mal|'+url+'|'+m.llave,...m,t,version:appVersion()}));
     }).catch(()=>{});
-    Pendientes.confirmar(envios);
+    Pendientes.confirmar(envios,malas);
     if(envios.length)cambiar({ultimo:t});
   }
   async function mandarParte(parte){
@@ -141,12 +141,12 @@ const Envios=(()=>{
   /* Una falla aquí no detiene lo que se envía: se dice en la tarjeta y se vuelve a pedir. */
   async function traerLista(){
     pedirLista=false;ultimaLista=Date.now();
-    try{Pendientes.recibir(await Nube.pendientes(ajustes().areas||CATALOGO.areas.map(x=>x.id)));listaMal=false}
+    try{Pendientes.recibir(await Nube.pendientes(ajustes().areas||CATALOGO.areas.map(x=>x.id),Pendientes.permisos().suena));listaMal=false}
     catch(e){
       if(e.tipo==='red'||e.tipo==='vencida'){pedirLista=true;throw e}
-      /* La nube todavía no la tiene, o la apagaron: no es una falla de la tablet. */
+      /* La nube todavía no la tiene, o la apagaron: no es una falla de la tablet y no se dice. Cualquier otra, sí. */
       if(e.tipo==='sinBuzon'||/permission denied/i.test(e.detalle||'')){Pendientes.sinLista();listaMal=false}
-      else listaMal=Pendientes.lista()===true&&e.tipo!=='permiso';
+      else listaMal=true;
     }
   }
   async function darSenal(){
@@ -195,7 +195,8 @@ const Envios=(()=>{
   const olvidarMalas=()=>{rechazadas=[];return enBase('readwrite',t=>{t.delete(rango('mal|'+ajustes().url+'|'))}).catch(()=>{})};
   /* Algo se liberó, se marcó o se recorrió. Va después de lo que se está haciendo, nunca en medio. */
   const cambio=()=>{if(listo)setTimeout(()=>intentar({ya:true}),0)};
-  const volvio=()=>{pedirLista=true;Pendientes.anunciar();cambio()};
+  const pedir=()=>{pedirLista=true;cambio()};
+  const volvio=()=>{Pendientes.volver();Pendientes.anunciar();pedir()};
   async function arrancar(){
     const s=Nube.sesion();
     if(s&&!await Nube.permitida(s.url))Nube.olvidar(); // datos copiados de la app de trabajo a la de prueba, o de otra nube
@@ -234,14 +235,16 @@ const Envios=(()=>{
   const cuantos=(n,uno,varios)=>n+' '+(n===1?uno:varios);
   function hora(t){const d=new Date(t),h=d.getHours(),x=(h%12||12)+':'+pad(d.getMinutes())+(h<12?' a. m.':' p. m.');return fechaLocal(t)===fechaLocal()?x:fmtD(fechaLocal(t)).slice(0,5)+', '+x}
   const PORQUE={red:'sin internet',nube:'la nube no contesta bien',permiso:'la nube no acepta a esta tablet. Pida que la activen',sinBuzon:'la nube todavía no está preparada'};
+  /* Sin recibir, lo que ya llegó tiene su alarma puesta en Android. */
+  const mientras=()=>'Mientras tanto no envía ni recibe'+(Pendientes.permisos().suena===false?'.':'; lo que ya llegó sigue sonando.');
   function estado(){
     const s=Nube.sesion(),a=ajustes(),n=cuentas?cuentas.pendientes.length:0;
-    if(s.vencida)return {texto:'La sesión venció: escriba otra vez la contraseña'+(n?'. '+n+' por enviar':''),corto:n?n+' por enviar, falta entrar otra vez':'La nube pide entrar otra vez',mal:true};
+    if(s.vencida)return {texto:'La sesión venció: escriba otra vez la contraseña'+(n?'. '+n+' por enviar':'')+'. '+mientras(),corto:n?n+' por enviar, falta entrar otra vez':'La nube pide entrar otra vez',mal:true};
     if(!cuentas&&falla==='tablet')return {texto:'No se pudo leer lo que falta por enviar. Cierre la app y vuelva a abrirla',corto:'Revise la nube',mal:true};
     /* La hora de antes de conectarse no puede ser: lo que se haga así queda con otra fecha y como «de antes». */
     if(new Date().toISOString()<a.desde)return {texto:'Revise la fecha y la hora de la tablet: están atrasadas',corto:'Revise la fecha de la tablet',mal:true};
     if(!cuentas)return {texto:'Revisando qué falta por enviar…',corto:'Revisando…'};
-    if(!a.encendida){const g=n?', '+cuantos(n,'guardado','guardados'):'';return {texto:'Envío apagado'+g+(n?' en la tablet':''),corto:'Envío apagado'+g,mal:n>0}}
+    if(!a.encendida){const g=n?', '+cuantos(n,'guardado','guardados'):'';return {texto:'Envío apagado'+g+(n?' en la tablet':'')+'. '+mientras(),corto:'Envío apagado'+g,mal:n>0}}
     if(enviando&&n)return {texto:'Enviando, '+(n===1?'falta 1':'faltan '+n),corto:n+' por enviar'};
     const malas=cuentas.malas.length,no=malas?cuantos(malas,'no se pudo enviar','no se pudieron enviar'):'';
     if(n)return {texto:n+' por enviar'+(falla?', '+(PORQUE[falla]||PORQUE.nube):''),corto:n+' por enviar',mal:!!falla&&falla!=='red'};
@@ -249,7 +252,7 @@ const Envios=(()=>{
     if(falla&&falla!=='red')return {texto:'Nada por enviar, pero '+(PORQUE[falla]||PORQUE.nube),corto:'Revise la nube',mal:true};
     return {texto:'Todo enviado'+(a.ultimo?', '+hora(a.ultimo):''),corto:'Todo enviado',bien:true};
   }
-  const enPalabras=m=>/pesa|too large|memory/i.test(m)?'pesa demasiado':/date|fecha/i.test(m)?'su fecha no es válida':'la nube no aceptó sus datos';
+  const enPalabras=m=>/pendiente_corto/.test(m)?'es demasiado largo':/pesa|too large|memory/i.test(m)?'pesa demasiado':/date|fecha/i.test(m)?'su fecha no es válida':'la nube no aceptó sus datos';
 
   /* ---------- Pantalla ---------- */
   /* Solo si cambió: volver a hacer un botón mientras se toca pierde el toque. */
@@ -259,9 +262,11 @@ const Envios=(()=>{
     const corto=$('nubeCorto');corto.hidden=!s;if(s){corto.textContent=e.corto;corto.classList.toggle('mal',!!e.mal)}
     const titulo=$('sidebarEstado');titulo.textContent=s?'Conectada a la nube':'Datos locales';titulo.parentNode.title=titulo.textContent;
     document.querySelectorAll('[data-version-nueva]').forEach(x=>{x.hidden=!nuevo;if(nuevo)x.firstElementChild.textContent='Hay una versión nueva ('+nuevo.version+').'+(nuevo.notas?' '+nuevo.notas:'')});
+    Pendientes.pintarFalta();
     const entrar=!s||s.vencida;$('nubeEntrar').hidden=!entrar;$('nubeConectada').hidden=!s;$('nubeOpciones').hidden=!s;
     if(entrar){
       $('nubePrueba').hidden=!NUBE_CONFIG.prueba||!!s;
+      $('nubeSinConexion').hidden=!!s||!a.url;if(!s&&a.url)$('nubeSinConexion').textContent='Tablet desconectada. '+mientras();
       if(s&&!$('nubeCorreo').value)$('nubeCorreo').value=s.correo;
     }
     if(!s)return;
@@ -312,7 +317,7 @@ const Envios=(()=>{
   }
   function desconectar(){
     const n=cuentas?cuentas.pendientes.length:0;
-    if(!confirm('¿Desconectar esta tablet de la nube?\n\nNo se borra nada de la tablet ni de la nube. Lo que haga mientras tanto se queda guardado aquí y se envía cuando la vuelva a conectar.'+(n?'\n\nTodavía hay '+n+' por enviar.':'')))return;
+    if(!confirm('¿Desconectar esta tablet de la nube?\n\nNo se borra nada de la tablet ni de la nube. Lo que haga mientras tanto se queda guardado aquí y se envía cuando la vuelva a conectar. '+mientras()+(n?'\n\nTodavía hay '+n+' por enviar.':'')))return;
     Nube.olvidar();cuentas=nada();falla='';$('nubeContrasena').value='';mensaje('');pintar();toast('Tablet desconectada de la nube.');
   }
   const noCupo=ok=>{if(!ok)toast('No se guardó el cambio: el dispositivo está lleno.');return ok};
@@ -330,5 +335,5 @@ const Envios=(()=>{
   const ahora=()=>{const p=intentar({ya:true,manual:true});pintar();return p};
   function abrirTarjeta(){go('tools');$('nubeTarjeta').scrollIntoView({block:'start'})}
 
-  return {ajustes,arrancar,cambio,latido,intentar,pintar,guardarRecorrido,loteEntregado,leerAviso,conectar,desconectar,encender,area,enviarAntes,ahora,actualizar,abrirTarjeta,cuentas:()=>cuentas};
+  return {ajustes,arrancar,cambio,latido,intentar,pintar,guardarRecorrido,loteEntregado,leerAviso,enPalabras,pedir,conectar,desconectar,encender,area,enviarAntes,ahora,actualizar,abrirTarjeta,cuentas:()=>cuentas};
 })();

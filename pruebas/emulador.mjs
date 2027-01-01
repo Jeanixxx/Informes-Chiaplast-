@@ -23,8 +23,9 @@ async function permisos(p) {
   await espera(1500);
 }
 const cerrar = p => adb('shell', 'am', 'force-stop', p);
-async function abrir(p, extra = []) {
-  adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity', ...extra);
+/* lanzar: si la abre otra cosa (tocar una notificación), aquí solo se espera a que conteste. */
+async function abrir(p, extra = [], lanzar = () => adb('shell', 'am', 'start', '-W', '-n', p + '/' + T + '.MainActivity', ...extra)) {
+  await lanzar();
   let porque = '';
   for (let i = 0; i < 60; i++) {
     await espera(500); if (i === 16 || i === 36) {
@@ -140,30 +141,58 @@ async function parteNube() {
   ok(!leer(descargasDe(/^Respaldo_Informes/)[0]).includes('refresco-'), 'el respaldo no lleva la sesión');
 
   /* Etapa 7. Un recordatorio puesto en la computadora suena en la tablet con la app cerrada. La hora es la de la tablet. */
-  const TITULO = 'Aviso de la computadora', avisos = () => intenta('shell', 'dumpsys', 'notification', '--noredact'), activas = () => intenta('shell', 'cmd', 'notification', 'list');
+  const TITULO = 'Aviso de la computadora', TOCAR = 'Aviso para tocar', avisos = () => intenta('shell', 'dumpsys', 'notification', '--noredact'), activas = () => intenta('shell', 'cmd', 'notification', 'list');
   const clave = [...'pc-1'].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0); // como id.hashCode() de Kotlin
-  const cuando = JSON.parse(await p.ev("(()=>{const d=new Date(Date.now()+150000);d.setSeconds(0,0);return JSON.stringify({fecha:fechaLocal(d),hora:pad(d.getHours())+':'+pad(d.getMinutes()),faltan:d-Date.now()})})()")), toca = Date.now() + cuando.faltan;
-  const puesto = { id: 'pc-1', title: TITULO, machine: 'BK-1', machineLabel: 'CAM · BK-1', date: cuando.fecha, time: cuando.hora, owner: 'Técnico 1', details: '', done: false, createdAt: new Date().toISOString() }, fila = nube.poner('recordatorio', puesto);
+  const dentroDe = async ms => JSON.parse(await p.ev(`(()=>{const d=new Date(Date.now()+${ms});d.setSeconds(0,0);return JSON.stringify({fecha:fechaLocal(d),hora:pad(d.getHours())+':'+pad(d.getMinutes()),faltan:d-Date.now()})})()`)), pantalla = () => p.ev("(document.querySelector('.screen.active')||{}).id");
+  /* Cerrada como la cierra Android por falta de memoria: sin «forzar cierre», que sí borraría sus alarmas. La tarea se queda en «Recientes». */
+  const cerrarComoAndroid = async () => { p.cerrar(); adb('shell', 'input', 'keyevent', 'HOME'); await espera(1500); intenta('shell', 'am', 'kill', P); await espera(1000); if (intenta('shell', 'pidof', P)) intenta('shell', `run-as ${P} kill -9 ${p.pid}`); await espera(1500); };
+  /* Toca la notificación con el dedo, como la persona. Si no se encuentra en la pantalla, se manda lo mismo que manda ella. */
+  const tocarAviso = async (texto, id) => {
+    intenta('shell', 'cmd', 'statusbar', 'expand-notifications');
+    for (let i = 0; i < 5; i++) {
+      await espera(1500); intenta('shell', 'uiautomator', 'dump', '/sdcard/v.xml');
+      const m = intenta('shell', 'cat', '/sdcard/v.xml').match(new RegExp(`text="${texto}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
+      if (m) { adb('shell', 'input', 'tap', String((+m[1] + +m[3]) >> 1), String((+m[2] + +m[4]) >> 1)); info('se tocó la notificación en la pantalla'); return; }
+    }
+    info('no se encontró la notificación en la pantalla: se manda su intent'); intenta('shell', 'cmd', 'statusbar', 'collapse');
+    adb('shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-n', P + '/' + T + '.MainActivity', '--es', 'open_reminder_id', id);
+  };
+  const cuando = await dentroDe(150000), toca = Date.now() + cuando.faltan;
+  const puesto = { id: 'pc-1', title: TITULO, machine: 'BK-1', machineLabel: 'CAM · BK-1', date: cuando.fecha, time: cuando.hora, owner: 'Técnico 1', details: '', done: false, createdAt: new Date().toISOString() }, fila = nube.poner('recordatorio', puesto); nube.poner('recordatorio', { ...puesto, id: 'pc-3', title: TOCAR });
   nube.poner('tarea', { id: 'pc-2', title: 'Tarea de la computadora', machine: '', machineLabel: 'General', due: await p.ev('fechaLocal(Date.now()+2*864e5)'), owner: '', details: '', status: 'todo', createdAt: new Date().toISOString() });
   const habia = alarmas(P); await p.ev("root('menu')"); await p.ev('Envios.ahora()');
-  ok(await p.ev(`loadReminders().some(r=>r.text==='${TITULO}')`) && await hasta(async () => alarmas(P) >= habia + 2, 15), 'el recordatorio y la tarea llegan y quedan programados en Android: ' + alarmas(P) + ' alarmas');
+  ok(await p.ev(`loadReminders().some(r=>r.text==='${TITULO}')`) && await hasta(async () => alarmas(P) >= habia + 3, 15), 'los dos recordatorios y la tarea llegan y quedan programados en Android: ' + alarmas(P) + ' alarmas');
   ok([...nube.tablets.values()][0].pendientes_en, 'la nube sabe que la tablet ya los pidió');
-  await espera(4000); ok(!avisos().includes(TITULO), 'todavía no suena'); p.cerrar();
-  /* Cerrada como la cierra Android por falta de memoria: sin «forzar cierre», que sí borraría sus alarmas. */
-  adb('shell', 'input', 'keyevent', 'HOME'); await espera(1500); intenta('shell', 'am', 'kill', P); await espera(1000); if (intenta('shell', 'pidof', P)) intenta('shell', `run-as ${P} kill -9 ${p.pid}`); await espera(1500);
+  await espera(4000); ok(!avisos().includes(TITULO), 'todavía no suena'); await cerrarComoAndroid();
   const viva = intenta('shell', 'pidof', P); info((viva ? 'Android la volvió a levantar, pid ' + viva : 'la app está cerrada') + ', faltan ' + Math.round((toca - Date.now()) / 1000) + ' s');
-  const sono = await hasta(async () => avisos().includes(TITULO), Math.ceil((toca - Date.now()) / 1000) + 90), tarde = Math.round((Date.now() - toca) / 1000);
+  const sono = await hasta(async () => avisos().includes(TITULO) && avisos().includes(TOCAR), Math.ceil((toca - Date.now()) / 1000) + 90), tarde = Math.round((Date.now() - toca) / 1000);
   ok(sono && tarde > -5, (viva ? 'con la app matada' : 'con la app cerrada') + ', la notificación sale a su hora (' + tarde + ' s después)');
   intenta('shell', 'cmd', 'statusbar', 'expand-notifications'); await espera(1500); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/aviso.png']); intenta('shell', 'cmd', 'statusbar', 'collapse'); await espera(800);
-  /* Se toca la notificación de la tarea con la app cerrada: abre en ella */
-  p = await abrir(P, ['--es', 'open_reminder_id', 'tarea:pc-2']); ok(await hasta(async () => await p.ev("(document.querySelector('.screen.active')||{}).id") === 'kanban', 20), 'tocar la notificación con la app cerrada abre Kanban en esa tarea');
+  /* Un toque de verdad. Android rehace la pantalla y avisa del toque antes de que exista la página: antes se perdía. */
+  p = await abrir(P, [], () => tocarAviso(TOCAR, 'pc-3')); let abrio = await hasta(async () => await pantalla() === 'reminders', 20); ok(abrio, 'tocar la notificación con la app cerrada abre Recordatorios: ' + await pantalla());
+  await cerrarComoAndroid(); p = await abrir(P, ['--es', 'open_reminder_id', 'tarea:pc-2']); abrio = await hasta(async () => await pantalla() === 'kanban', 20); ok(abrio, 'y la de una tarea, Kanban: ' + await pantalla());
+  await cerrarComoAndroid(); p = await abrir(P); await p.lista(); await espera(3000); ok(await pantalla() === 'menu', 'al volver a abrirla por su ícono no se abre otra vez ese aviso: ' + await pantalla());
   /* Se atiende en la computadora */
   const estaba = activas().includes('|' + clave + '|'); nube.poner('recordatorio', { ...puesto, done: true }, { id: fila }); await p.ev('Envios.ahora()');
   ok(await p.ev(`loadReminders().find(r=>r.text==='${TITULO}').status`) === 'done', 'atendido en la computadora, aquí también');
   if (estaba) ok(await hasta(async () => !activas().includes('|' + clave + '|'), 10), 'y su notificación se quita sola'); else info('no se pudo leer la lista de notificaciones: falta ver si se quita sola');
   await p.ev("root('reminders')"); await espera(800); ok(/De Statistics · Responsable: Técnico 1/.test(await p.ev("$('reminderList').textContent")), 'Recordatorios dice de dónde vino y quién es el responsable');
- ok(!/mx\.chiaplast/.test(intenta('shell', 'logcat', '-b', 'crash', '-d')), 'la app no se cerró por un error');
-  p.cerrar();
+
+  /* Sin permiso de notificaciones se dice, y se queda a la vista hasta que se dé */
+  const PERMISO = 'android.permission.POST_NOTIFICATIONS', nota = () => p.ev("(()=>{const x=document.querySelector('#reminders [data-falta-aviso]');return x.getClientRects().length?x.firstElementChild.textContent:''})()"), hoja = () => [...nube.tablets.values()][0];
+  ok(await nota() === '', 'con los permisos puestos no hay ninguna nota'); p.cerrar(); adb('shell', 'pm', 'revoke', P, PERMISO); intenta('shell', 'pm', 'set-permission-flags', P, PERMISO, 'user-set', 'user-fixed'); await espera(1500);
+  p = await abrir(P); await p.lista(); await p.ev("root('reminders')"); ok(/no van a sonar: falta permitir las notificaciones/.test(await nota()), 'sin permiso de notificaciones lo dice: ' + await nota());
+  ok(!/Programado/.test(await p.ev("$('reminderList').textContent")) && await hasta(async () => hoja().suena === false, 20), 'nada dice «Programado» y la nube lo sabe'); execFileSync('sh', ['-c', 'adb exec-out screencap -p > /tmp/permiso.png']);
+  await p.ev("document.querySelector('#reminders [data-falta-aviso] button').click()"); ok(await hasta(async () => /mCurrentFocus=[^\n]*settings/i.test(intenta('shell', 'dumpsys', 'window')), 15), 'el botón abre Ajustes');
+  intenta('shell', 'pm', 'clear-permission-flags', P, PERMISO, 'user-set', 'user-fixed'); adb('shell', 'pm', 'grant', P, PERMISO); intenta('shell', 'input', 'keyevent', 'BACK');
+  ok(await hasta(async () => await nota() === '', 15) && await hasta(async () => hoja().suena === true, 20), 'al permitirlas y volver, la nota se quita y la nube lo sabe');
+
+  /* La hora pasó sin alarma, como con la tablet apagada: quitar el permiso de alarmas exactas las borra y cierra la app; al darlo, Android avisa. */
+  const TARDE = 'Aviso que no sonó', luego = await dentroDe(100000), suHora = Date.now() + luego.faltan; nube.poner('recordatorio', { ...puesto, id: 'pc-4', title: TARDE, date: luego.fecha, time: luego.hora }); await p.ev('Envios.ahora()');
+  ok(await p.ev(`Pendientes.leer().alarmas['pc-4']||''`), 'queda programado uno más'); p.cerrar(); adb('shell', 'input', 'keyevent', 'HOME'); await espera(1500);
+  for (const x of [['--uid', P], [P]]) intenta('shell', 'appops', 'set', ...x, 'SCHEDULE_EXACT_ALARM', 'deny'); await espera(Math.max(0, suHora - Date.now()) + 20000); ok(!avisos().includes(TARDE), 'sin alarma, a su hora no suena');
+  await permisos(P); ok(await hasta(async () => avisos().includes(TARDE), 40), 'al recuperar las alarmas se avisa de lo que no alcanzó a sonar');
+  ok(!/mx\.chiaplast/.test(intenta('shell', 'logcat', '-b', 'crash', '-d')), 'la app no se cerró por un error');
 }
 
 try {

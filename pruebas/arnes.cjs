@@ -65,13 +65,16 @@ async function boot(dev,o={}){
     const p={
       savedName:()=>dev.ultimo,saveReport:(n,m,b)=>{log.native.push(['saveReport',n]);return guardar(n,Buffer.from(b,'base64'))?'ok':'error'},
       openDownload:u=>{log.native.push(['openDownload',u]);return/^https:\/\/[a-z0-9]{20}\.supabase\.co\//.test(u)?'ok':'error'},openSavedReport:()=>'ok',shareReport:()=>'ok',printHtmlReport:()=>'ok',
-      /* Como MainActivity.kt y Android: sin permiso no programa (y solo abre Ajustes si no va callado), nada del pasado y 500 como máximo. */
-      scheduleReminder:j=>{const x=JSON.parse(j);if(dev.sinAlarmas){log.native.push(['permiso',!x.callado]);return'permission_required'}if(!(w.Date.parse(x.when)>w.Date.now())||(!dev.alarmas[x.id]&&Object.keys(dev.alarmas).length>=500))return'error';dev.alarmas[x.id]=x;log.native.push(['poner',x.id,x.when]);return'ok'},
+      /* Como MainActivity.kt y Android: sin el permiso de alarmas exactas se pone igual, con retraso; nada del pasado y 500 como máximo. */
+      scheduleReminder:j=>{const x=JSON.parse(j);if(!(w.Date.parse(x.when)>w.Date.now())||(!dev.alarmas[x.id]&&Object.keys(dev.alarmas).length>=(dev.topeAlarmas||500)))return'error';dev.alarmas[x.id]={...x,exacta:!dev.sinAlarmas};log.native.push(['poner',x.id,x.when]);return'ok'},
       cancelReminder:i=>{delete dev.alarmas[i];log.native.push(['quitar',i]);return'ok'},
       deleteEvidence:u=>{dev.evidencia.delete(decodeURIComponent(u.replace(NATIVO,'')));return'ok'},
       takePhoto:()=>{const n=++dev.n,nombre='evidence_'+(1700000000000+n)+'.jpg',b=foto(n);dev.evidencia.set(nombre,b);app.lastPhoto=w.onEvidenceCaptured(JSON.stringify({uri:NATIVO+nombre,dataUrl:'data:image/jpeg;base64,'+b.toString('base64'),name:'f',createdAt:1}));return'ok'}
     };
     if(!o.viejo)Object.assign(p,{
+      /* dev.sinAvisos: sin permiso de notificaciones. dev.canalCerrado: el canal bloqueado. dev.sinAlarmas: sin alarmas exactas. */
+      reminderStatus:()=>JSON.stringify({notificaciones:!dev.sinAvisos,canal:!dev.canalCerrado,exacta:!dev.sinAlarmas}),
+      openReminderSettings:()=>{log.native.push(['ajustes',dev.sinAvisos?'notificaciones':dev.canalCerrado?'canal':'exacta']);return'ok'},
       appInfo:()=>JSON.stringify({version:o.version||'1.6.0',codigo:10600,...(o.otra?{otra:o.otra}:{})}),
       backupBegin:n=>{if(dev.sinDescargas)return'error';sale={n,t:[]};return'ok'},
       backupAppend:t=>{if(!sale)return'error';if(/[^\x00-\x7f]/.test(t))throw new Error('no ASCII');sale.t.push(t);if(sale.t.join('').length+dev.usado>dev.espacio){sale=null;return'error'}return'ok'},

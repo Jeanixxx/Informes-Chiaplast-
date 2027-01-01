@@ -3,24 +3,28 @@
      nube      su identificador allá; si no es el que le toca por haber nacido en una tablet, nació en una computadora
      enNube    'buzon' (se envió), 'fila' (una computadora ya lo tiene) u 'otra' (es de otra nube); sin esto, la nube no lo conoce
      deOtra    nació en otra tablet
+     visto     cuándo se cambió por última vez en una computadora, hasta donde esta tablet sabe; va con cada cambio
      modificado, tarde (llegó con su hora ya pasada), idNube (si su id ya lo tenía otro de aquí)
+     conTarea  el aviso se dio por atendido al terminar su tarea, y regresa si ella se reabre (kanban.js)
    KEYS.nubePendientes es de esta tablet y no va en el respaldo:
-     cola      un renglón por cambio sin confirmar. Se anota junto con el cambio, en `guardar`, por donde pasa todo lo que
-               escribe esas listas. Restaurar un respaldo no pasa por ahí: no manda nada.
+     cola      un renglón por cambio sin confirmar; `mal` es el motivo, si la nube no lo aceptó. Se anota junto con el
+               cambio, en `guardar`, por donde pasa todo lo que escribe esas listas. Restaurar un respaldo no pasa por ahí: no manda nada.
      lista     si esta nube ya tiene la lista de pendientes (undefined = todavía no se sabe)
      alarmas   qué se le pidió a Android, para no repetirlo
-     avisar    cuántos llegaron sin que nadie los haya visto anunciar */
+     avisar    cuántos llegaron sin que nadie los haya visto anunciar
+     callado   se restauró un respaldo sin estar conectada: lo que ya andaba en la nube no suena hasta que llegue la lista */
 const Pendientes=(()=>{
   const R=ReglaPendientes,TIPOS={tarea:KEYS.kanban,recordatorio:KEYS.reminders},LLENA=1000;
-  /* Android no acepta más de 500 alarmas de una app. Las que no entran se ponen conforme pasan las primeras. */
-  const TOPE=400;
-  let sinPermiso=false,alarmasAqui=null; // alarmasAqui: si no cupo lo que se le pidió a Android, se recuerda mientras la app siga abierta
+  /* Android no acepta más de 500 alarmas de una app. Las que no entran se ponen conforme pasan las primeras. Lo que nació en
+     otras tablets solo ocupa 100 lugares y va al último: nunca deja sin lugar a lo de aquí ni a lo de Statistics. */
+  const TOPE=400,TOPE_OTRAS=100,TODAS_CADA=10*60000;
+  let ultimasTodas=0,anterior,alarmasAqui=null; // alarmasAqui: si no cupo lo que se le pidió a Android, se recuerda mientras la app siga abierta
 
   /* ---------- Lo guardado ---------- */
   function leer(){
     let v=null;try{v=JSON.parse(localStorage.getItem(KEYS.nubePendientes)||'null')}catch(e){}
     v=v&&typeof v==='object'?v:{};const {url}=Envios.ajustes(),otra=v.url!==url; // lo de otra nube no sirve en esta
-    return {url,lista:otra?undefined:v.lista,cola:!otra&&Array.isArray(v.cola)?v.cola:[],avisar:!otra&&v.avisar||null,alarmas:alarmasAqui||v.alarmas||{}};
+    return {url,lista:otra?undefined:v.lista,cola:!otra&&Array.isArray(v.cola)?v.cola:[],avisar:!otra&&v.avisar||null,callado:!otra&&!!v.callado,alarmas:alarmasAqui||v.alarmas||{}};
   }
   const escribir=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
   const anotar=st=>escribir(KEYS.nubePendientes,st);
@@ -38,13 +42,17 @@ const Pendientes=(()=>{
   /* ---------- Cada cambio, con su renglón ---------- */
   const conocido=(st,x)=>!!x.enNube||st.cola.some(f=>f.nube===x.nube); // la nube lo tiene, o ya va en camino
   function renglon(st,tipo,x,mas){
-    const nube=suNube(tipo,x),id=idAlla(x),antes=st.cola.filter(f=>f.nube===nube).map(f=>f.modificado).concat(x.modificado||'').reduce((a,b)=>a>b?a:b,'');
+    const nube=suNube(tipo,x),id=idAlla(x),azar=Math.random().toString(36).slice(2,8).padEnd(6,'0'),antes=st.cola.filter(f=>f.nube===nube).map(f=>f.modificado).concat(x.modificado||'').reduce((a,b)=>a>b?a:b,'');
     /* Siempre después del cambio anterior, aunque se atrase el reloj. */
     const modificado=new Date(Math.max(Date.now(),(Date.parse(antes)||0)+1)).toISOString();
-    return {llave:'pendiente|'+tipo+'|'+id+'|'+modificado,fecha:fechaLocal(),zona:R.zonaDe(x),de:(tipo==='tarea'?'la tarea «':'el recordatorio «')+String(x.title||x.text||'').slice(0,60)+'»',
-      tipo,id,nube,modificado,nuevo:!deStatistics(tipo,{...x,nube}),baja:false,cambios:{},...mas};
+    /* El final al azar: dos tablets que cambian lo mismo en el mismo instante no comparten llave. Se decide aquí, una vez. */
+    return {llave:'pendiente|'+tipo+'|'+id+'|'+modificado+'|'+azar,fecha:fechaLocal(),zona:R.zonaDe(x),de:(tipo==='tarea'?'la tarea «':'el recordatorio «')+String(x.title||x.text||'').slice(0,60)+'»',
+      tipo,id,nube,modificado,nuevo:!deStatistics(tipo,{...x,nube}),baja:false,visto:x.visto||{estado:'',resto:''},cambios:{},...mas};
   }
   const alta=(tipo,x,tareas)=>({cambios:{...campos(tipo,x,tareas),createdAt:R.creadoEn(tipo,x)}});
+  const esAlta=f=>!!f.cambios.createdAt;
+  /* Uno que la nube no aceptó se corrige cambiándolo: el renglón nuevo toma el lugar de los rechazados que ya trae completos. */
+  const sinReemplazados=(cola,f)=>cola.filter(v=>!(v.mal&&v.nube===f.nube&&(f.baja||Object.keys(v.cambios).every(k=>k in f.cambios))));
   /* Guarda la lista completa y anota qué cambió. Devuelve false si no cupo: entonces no cambió nada. */
   function guardar(tipo,lista){
     const st=leer(),filas=[],viejos=new Map(cargar(tipo).map(x=>[x.id,x]));
@@ -52,7 +60,8 @@ const Pendientes=(()=>{
       const tareas=tipo==='tarea'?lista:cargar('tarea'),fila=(x,mas)=>{const f=renglon(st,tipo,x,mas);filas.push(f);Object.assign(x,{nube:f.nube,modificado:f.modificado})};
       lista.forEach(x=>{
         const a=viejos.get(x.id),hoy=campos(tipo,x,tareas);viejos.delete(x.id);
-        if(!conocido(st,x)){if(!a||!iguales(campos(tipo,a,tareas),hoy))fila(x,alta(tipo,x,tareas));return}
+        const malAlta=st.cola.some(f=>f.mal&&esAlta(f)&&f.nube===x.nube); // allá no existe: viaja otra vez completo
+        if(malAlta||!conocido(st,x)){if(!a||!iguales(campos(tipo,a,tareas),hoy))fila(x,alta(tipo,x,tareas));return}
         const de=a?campos(tipo,a,tareas):{},cambios=Object.fromEntries(Object.entries(hoy).filter(([k,v])=>v!==de[k]));
         /* Lo que nació en una computadora aquí solo se mueve o se termina. La máquina y su etiqueta van juntas. */
         if(deStatistics(tipo,x))Object.keys(cambios).forEach(k=>{if(k!=='status'&&k!=='done')delete cambios[k]});
@@ -63,7 +72,7 @@ const Pendientes=(()=>{
     }
     const antes=filas.length?localStorage.getItem(KEYS.nubePendientes):null;
     /* Primero el renglón: si la app muere aquí, el cambio se envía y regresa solo. */
-    if(filas.length&&!anotar({...st,cola:st.cola.concat(filas)})){toast('No se guardó: el dispositivo está lleno.');return false}
+    if(filas.length&&!anotar({...st,cola:filas.reduce(sinReemplazados,st.cola).concat(filas)})){toast('No se guardó: el dispositivo está lleno.');return false}
     if(!store.set(TIPOS[tipo],JSON.stringify(lista))){
       if(filas.length)try{if(antes===null)localStorage.removeItem(KEYS.nubePendientes);else localStorage.setItem(KEYS.nubePendientes,antes)}catch(e){}
       return false;
@@ -73,21 +82,27 @@ const Pendientes=(()=>{
   }
 
   /* ---------- Para envios.js ---------- */
-  /* Un renglón ligero por cambio. El área es la que el pendiente tiene hoy: sus cambios van todos o ninguno. */
+  /* Un renglón ligero por cambio. El filtro de áreas es solo para lo nuevo: mientras su alta no salga, todos sus cambios van con
+     el área que tiene hoy, todos o ninguno. Los de algo que ya está en la nube se mandan siempre: area ''. */
   function porEnviar(){
-    const st=leer(),zona={};
+    const st=leer(),nuevos=new Set(st.cola.filter(esAlta).map(f=>f.nube)),zona={};
     st.cola.forEach(f=>{zona[f.nube]=f.zona});
-    return st.cola.map((f,i)=>({llave:f.llave,clase:'pendiente',fecha:f.fecha,area:zona[f.nube],orden:f.modificado+'|'+String(i).padStart(6,'0'),de:f.de,
-      leer:()=>({v:1,tipo:f.tipo,id:f.id,nube:f.nube,modificado:f.modificado,nuevo:f.nuevo,baja:f.baja,cambios:f.cambios})}));
+    return st.cola.map((f,i)=>({llave:f.llave,clase:'pendiente',fecha:f.fecha,area:nuevos.has(f.nube)?zona[f.nube]:'',orden:f.modificado+'|'+String(i).padStart(6,'0'),de:f.de,
+      leer:()=>({v:1,tipo:f.tipo,id:f.id,nube:f.nube,modificado:f.modificado,nuevo:f.nuevo,baja:f.baja,visto:f.visto,cambios:f.cambios})}));
   }
-  /* La nube dijo que los recibió. */
-  function confirmar(llaves){
-    const st=leer(),ya=new Set(llaves),van=st.cola.filter(f=>ya.has(f.llave));if(!van.length)return;
+  /* Qué dijo la nube: los que recibió se quitan de la cola; los que no aceptó se quedan con su motivo. */
+  function confirmar(llaves,malas=[]){
+    const st=leer(),ya=new Set(llaves),no=new Map(malas.map(m=>[m.llave,m.motivo||'?'])),van=st.cola.filter(f=>ya.has(f.llave));
+    if(!van.length&&!st.cola.some(f=>no.has(f.llave)))return;
+    let cola=st.cola.filter(f=>!ya.has(f.llave)).map(f=>no.has(f.llave)?{...f,mal:no.get(f.llave)}:f);
+    /* Un cambio que entró sin su alta, allá no sirvió de nada: se junta con ella para que no se pierda al reintentarla. */
+    const altaDe=f=>cola.find(v=>esAlta(v)&&v.nube===f.nube&&v.modificado<f.modificado);
+    van.forEach(f=>{const a=altaDe(f);if(a)cola=f.baja?cola.filter(v=>v.nube!==f.nube):cola.map(v=>v===a?{...v,cambios:{...v.cambios,...f.cambios}}:v)});
     Object.keys(TIPOS).forEach(tipo=>{
-      const lista=cargar(tipo),nuevos=lista.filter(x=>!x.enNube&&van.some(f=>f.tipo===tipo&&f.nube===x.nube));
+      const lista=cargar(tipo),nuevos=lista.filter(x=>!x.enNube&&van.some(f=>f.tipo===tipo&&f.nube===x.nube&&!altaDe(f)));
       if(nuevos.length){nuevos.forEach(x=>{x.enNube='buzon'});escribir(TIPOS[tipo],lista)}
     });
-    anotar({...st,cola:st.cola.filter(f=>!ya.has(f.llave))});
+    anotar({...st,cola});
   }
   /* Abiertos que la nube no conoce: de antes de conectar la tablet, o de un respaldo. */
   const deAntes=()=>{const st=leer();return st.lista!==true?[]:Object.keys(TIPOS).flatMap(tipo=>cargar(tipo).filter(x=>abierto(x)&&!conocido(st,x)&&!deStatistics(tipo,x)).map(x=>({tipo,x}))).filter(({x})=>deMisAreas(R.zonaDe(x)))};
@@ -143,6 +158,7 @@ const Pendientes=(()=>{
       const ids=new Map(),tareas=sale.tarea||[];
       const poner=(n,q,antes)=>{
         const x=R.aTablet[tipo](q.r,antes);x.id=antes?antes.id:n.id;x.nube=n.nube;x.enNube=q.fila?'fila':q.propio?antes&&antes.enNube:'buzon';
+        const h=R.horas(q.r);if(h.estado||h.resto)x.visto=h;else delete x.visto;
         const m=visto.get(n.nube);if(m&&m>(x.modificado||''))x.modificado=m;
         if(tipo==='recordatorio'){
           const t=x.taskId&&tareas.find(t=>idAlla(t)===x.taskId);if(t)x.taskId=t.id;
@@ -176,7 +192,7 @@ const Pendientes=(()=>{
       cambian.slice(0,i).forEach(t=>escribir(TIPOS[t],listas[t])); // no cupo: se queda como estaba
       throw Nube.falla('nube');
     }
-    if(st.lista!==true||!iguales(avisar,st.avisar))anotar({...st,lista:true,avisar});
+    if(st.lista!==true||st.callado||!iguales(avisar,st.avisar))anotar({...st,lista:true,avisar,callado:false});
     alarmas();
     if(cambian.length){renderKanban();renderReminders();renderHomeFollowup()}
     anunciar();
@@ -185,52 +201,82 @@ const Pendientes=(()=>{
   function anunciar(){
     const st=leer(),a=st.avisar;if(!a||document.hidden||$('splash').classList.contains('active'))return;
     const vencio=a.tarde===1?'1 ya venció.':a.tarde+' ya vencieron.';
-    toast([a.n?(a.n===1?'Llegó 1 pendiente':'Llegaron '+a.n+' pendientes')+' de Statistics.':'',a.tarde?(a.n?'':'De los pendientes que llegaron, ')+vencio:''].filter(Boolean).join(' '));
+    const mudo=permisos().suena===false;
+    toast([a.n?(a.n===1?'Llegó 1 pendiente':'Llegaron '+a.n+' pendientes')+' de Statistics.':'',a.tarde?(a.n?'':'De los pendientes que llegaron, ')+vencio:'',mudo?falta():''].filter(Boolean).join(' '));
     anotar({...st,avisar:null});
   }
 
   /* ---------- Alarmas de Android ----------
      Suena: un recordatorio, a su fecha y hora (sin hora, 8:00 a. m.); una tarea de la nube con fecha límite, ese día a las
      8:00 a. m. Lo que llegó suena solo si es de las áreas de esta tablet o de toda la planta; lo que se puso aquí, siempre. */
-  const suena=(tipo,x)=>!(x.deOtra||deStatistics(tipo,x))||deMisAreas(R.zonaDe(x));
-  function debenSonar(){
+  const ajeno=(tipo,x)=>!!x.deOtra||deStatistics(tipo,x);
+  /* De un respaldo, sin conectar la tablet, no se sabe si lo que andaba en la nube sigue pendiente ni de qué tablet es. */
+  const sinSaber=(tipo,x,st)=>(!st.url||st.callado)&&(ajeno(tipo,x)||!!x.enNube);
+  const suena=(tipo,x,st=leer())=>!sinSaber(tipo,x,st)&&(!ajeno(tipo,x)||deMisAreas(R.zonaDe(x)));
+  function callar(){const s=Nube.sesion();if(!s||s.vencida)anotar({...leer(),callado:true})}
+  /* Lo que Android deja hacer hoy. suena: null si no se sabe (no es la app de Android). */
+  function permisos(){
+    try{if(Bridge.has('reminderStatus')){const p=JSON.parse(Bridge.reminderStatus());return {suena:!!p.notificaciones&&!!p.canal,exacta:!!p.exacta}}}catch(e){}
+    return {suena:null,exacta:true};
+  }
+  function falta(){
+    const p=permisos();
+    return p.suena===false?'En esta tablet los avisos no van a sonar: falta permitir las notificaciones.':p.exacta?'':'Los avisos pueden sonar con retraso: falta permitir alarmas exactas.';
+  }
+  /* Se queda a la vista en Recordatorios y en la tarjeta Nube mientras falte algo. */
+  function pintarFalta(){
+    const t=falta();document.querySelectorAll('[data-falta-aviso]').forEach(x=>{x.hidden=!t;if(t)x.firstElementChild.textContent=t});
+  }
+  function debenSonar(st){
     const tareas=cargar('tarea'),hecha=new Set(tareas.filter(t=>!abierto(t)).map(t=>t.id)),r=new Map();
-    cargar('recordatorio').forEach(x=>{const when=R.cuando(x.date,x.time);if(x.id&&when&&abierto(x)&&!hecha.has(x.taskId)&&suena('recordatorio',x))r.set(x.id,{id:x.id,title:x.text,machine:x.machine||'',when})});
-    tareas.forEach(x=>{const when=R.cuando(x.due);if(x.nube&&when&&abierto(x)&&suena('tarea',x))r.set('tarea:'+x.id,{id:'tarea:'+x.id,title:'Vence hoy · '+x.title,machine:x.area||'',when})});
+    cargar('recordatorio').forEach(x=>{const when=R.cuando(x.date,x.time);if(x.id&&when&&abierto(x)&&!hecha.has(x.taskId)&&suena('recordatorio',x,st))r.set(x.id,{id:x.id,title:x.text,machine:x.machine||'',when,otra:!!x.deOtra})});
+    tareas.forEach(x=>{const when=R.cuando(x.due);if(x.nube&&when&&abierto(x)&&suena('tarea',x,st))r.set('tarea:'+x.id,{id:'tarea:'+x.id,title:'Vence hoy · '+x.title,machine:x.area||'',when,otra:!!x.deOtra})});
     return r;
   }
+  function lasQueCaben(deben){
+    const ahora=Date.now(),futuras=[...deben.values()].filter(x=>Date.parse(x.when)>ahora).sort((a,b)=>a.when<b.when?-1:a.when>b.when?1:0);
+    return new Map(futuras.filter(x=>!x.otra).concat(futuras.filter(x=>x.otra).slice(0,TOPE_OTRAS)).slice(0,TOPE).map(x=>[x.id,x]));
+  }
   /* Deja en Android lo que debe sonar: pone, mueve y quita solo lo que cambió. todas: las vuelve a pedir, por si Android las
-     perdió (al forzar el cierre o quitar el permiso). abrir: si falta el permiso, se enseña la pantalla de Ajustes. */
-  function alarmas({todas=false,abrir=false}={}){
-    if(!Bridge.has('scheduleReminder'))return null;
-    const st=leer(),puestas={...st.alarmas},deben=debenSonar(),ahora=Date.now(),firma=x=>[x.when,x.title,x.machine].join('|');
-    const futuras=[...deben.values()].filter(x=>Date.parse(x.when)>ahora).sort((a,b)=>a.when<b.when?-1:a.when>b.when?1:0),van=new Map(futuras.slice(0,TOPE).map(x=>[x.id,x]));let r='ok';
-    if(todas)van.forEach((_,id)=>{delete puestas[id]});
+     perdió (al forzar el cierre o quitar el permiso). Si cambia el permiso de alarmas exactas se vuelven a pedir solas. */
+  function alarmas({todas=false}={}){
+    if(!Bridge.has('scheduleReminder'))return;
+    const st=leer(),puestas={...st.alarmas},deben=debenSonar(st),van=lasQueCaben(deben),ahora=Date.now(),{exacta}=permisos();
+    const que=x=>[x.when,x.title,x.machine].join('|'),firma=x=>que(x)+(exacta?'':'|con retraso');
+    if(todas){ultimasTodas=ahora;van.forEach((_,id)=>{delete puestas[id]})}
     Object.keys(puestas).forEach(id=>{
       const x=deben.get(id);
-      if(van.has(id)||(x&&firma(x)===puestas[id]&&Date.parse(x.when)<=ahora))return; // ya sonó y sigue pendiente: su notificación se queda
+      if(van.has(id)||(x&&puestas[id].startsWith(que(x))&&Date.parse(x.when)<=ahora))return; // ya sonó y sigue pendiente: su notificación se queda
       Bridge.cancelReminder(id);delete puestas[id];
     });
-    if(abrir)sinPermiso=false;
-    for(const x of van.values()){
-      if(sinPermiso){r='permission_required';break}
-      if(!todas&&puestas[x.id]===firma(x))continue;
-      const q=Bridge.scheduleReminder(JSON.stringify({...x,status:'pending',callado:!abrir}));
-      if(q==='ok')puestas[x.id]=firma(x);
-      else if(q==='permission_required'){
-        r=q;sinPermiso=true;if(!abrir)toast('Hay avisos que no van a sonar: falta permitir las alarmas. Entre a Recordatorios.');
-      }else r='error';
-    }
+    van.forEach(({otra,...x})=>{
+      if(puestas[x.id]===firma(x))return;
+      if(Bridge.scheduleReminder(JSON.stringify({...x,status:'pending'}))==='ok')puestas[x.id]=firma(x);else delete puestas[x.id];
+    });
     if(!iguales(puestas,st.alarmas)){alarmasAqui=null;if(!anotar({...leer(),alarmas:puestas}))alarmasAqui=puestas}
-    return r;
+  }
+  /* Al volver a la app, y cuando Android avisa (MainActivity.onResume). Pedirlas todas es caro: a lo más una vez cada 10 minutos. */
+  function volver(){
+    if($('splash').classList.contains('active'))return;
+    const {suena:hoy}=permisos(),cambio=anterior!==undefined&&hoy!==anterior;anterior=hoy;
+    if(!respaldoOcupado)alarmas({todas:Math.abs(Date.now()-ultimasTodas)>=TODAS_CADA});
+    pintarFalta();
+    if($('reminders').classList.contains('active'))renderReminders();
+    if(cambio)Envios.pedir(); // Statistics enseña si aquí suena
+  }
+  /* Qué se dice de un recordatorio que todavía no llega a su hora. «Programado» solo si su alarma está puesta. */
+  function comoSuena(){
+    const st=leer(),{suena:puede}=permisos(),van=lasQueCaben(debenSonar(st));
+    return x=>sinSaber('recordatorio',x,st)?'No suena: falta conectar la tablet':!suena('recordatorio',x,st)?'De otra área: no suena aquí':puede===false?'No va a sonar'
+      :!Bridge.has('scheduleReminder')?'Pendiente':st.alarmas[x.id]?'Programado':van.has(x.id)?'No se pudo programar':'Se programa más adelante';
   }
 
   /* ---------- Pantalla ---------- */
   /* Lo de Statistics no se edita ni se elimina aquí. Ya desconectada la tablet, sí se puede quitar de ella. */
   const fijo=(tipo,x)=>deStatistics(tipo,x)&&x.enNube!=='otra'&&!!Nube.sesion();
   function origen(tipo,x,st){
-    const de=deStatistics(tipo,x)?'De Statistics':x.deOtra?'De otra tablet':'',sinEnviar=de&&!deMisAreas(R.zonaDe(x))&&st.cola.some(c=>c.nube===x.nube);
-    return [de,x.owner?'Responsable: '+x.owner:'',sinEnviar?'El cambio se queda en esta tablet: es de otra área':''].filter(Boolean).join(' · ');
+    const de=deStatistics(tipo,x)?'De Statistics':x.deOtra?'De otra tablet':'',mal=x.nube&&st.cola.find(c=>c.mal&&c.nube===x.nube);
+    return [de,x.owner?'Responsable: '+x.owner:'',mal?'No se pudo enviar: '+Envios.enPalabras(mal.mal):''].filter(Boolean).join(' · ');
   }
-  return {leer,guardar,porEnviar,confirmar,deAntes,enviarAntes,sinLista,otraNube,recibir,anunciar,alarmas,suena,deStatistics,fijo,origen,lista:()=>leer().lista};
+  return {leer,guardar,porEnviar,confirmar,deAntes,enviarAntes,sinLista,otraNube,recibir,anunciar,alarmas,suena,comoSuena,permisos,falta,pintarFalta,callar,volver,deStatistics,fijo,origen,lista:()=>leer().lista};
 })();

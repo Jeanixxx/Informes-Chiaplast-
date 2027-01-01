@@ -413,6 +413,7 @@
     <h1>Recordatorios</h1>
   </header>
   <div class="body">
+    <div class="card version-nueva" data-falta-aviso hidden><p></p><button type="button" class="btn btn-s" onclick="Bridge.openReminderSettings()">Permitir</button></div>
     <form class="card" id="remindersCard" onsubmit="addReminder(event)">
       <input id="reminderId" type="hidden">
       <input id="reminderTaskId" type="hidden">
@@ -425,7 +426,7 @@
       <button class="btn btn-p" type="submit" style="width:100%;margin-bottom:10px">Guardar recordatorio</button>
       <button class="btn btn-s" id="browserNotificationBtn" type="button" style="width:100%" onclick="enableReminderNotifications()">Permitir avisos del navegador</button>
     </form>
-    <div class="h2">Avisos programados</div>
+    <div class="h2">Avisos</div>
     <div id="reminderList" aria-live="polite"></div>
     <button class="btn btn-s" style="width:100%;margin-top:12px;flex:none" onclick="openNotes('Recordatorios','')">＋ Agregar nota técnica</button>
   </div>
@@ -534,12 +535,14 @@
       <div id="respaldoDetalle" aria-live="polite"></div>
     </div>
     <div class="card" id="nubeTarjeta"><h2 style="margin-top:0">Nube</h2>
+      <div class="version-nueva" data-falta-aviso hidden><p></p><button type="button" class="btn btn-s" onclick="Bridge.openReminderSettings()">Permitir</button></div>
       <div id="nubeConectada" hidden>
         <p class="nube-nombre" id="nubeNombre"></p>
         <p class="nube-estado" id="nubeEstado" role="status"></p>
         <div id="nubeNotas"></div>
       </div>
       <form id="nubeEntrar" onsubmit="Envios.conectar(event)">
+        <p class="nube-estado" id="nubeSinConexion" hidden></p>
         <p class="muted">Con la cuenta de esta tablet, lo que libere, marque o recorra se envía solo a Statistics. Las fotos y las firmas se quedan aquí.</p>
         <div id="nubePrueba" hidden>
           <p class="muted">Esta es una versión de prueba: solo se conecta a una nube de prueba.</p>
@@ -554,7 +557,7 @@
       <div id="nubeOpciones" hidden>
         <label class="nube-interruptor" for="nubeActiva"><span>Enviar a la nube</span><input id="nubeActiva" type="checkbox" role="switch" onchange="Envios.encender(this.checked)"></label>
         <div class="nube-antes" id="nubeAntes" hidden><p class="muted" id="nubeAntesTexto"></p><button class="btn btn-s" type="button" onclick="Envios.enviarAntes()">Enviar también lo de antes</button></div>
-        <div class="f"><span class="lbl" id="nubeAreasTitulo">Áreas de esta tablet</span><div class="nombres" id="nubeAreas" role="group" aria-labelledby="nubeAreasTitulo"></div><p class="muted">Envía lo de estas áreas y suena lo de estas áreas y lo de toda la planta.</p></div>
+        <div class="f"><span class="lbl" id="nubeAreasTitulo">Áreas de esta tablet</span><div class="nombres" id="nubeAreas" role="group" aria-labelledby="nubeAreasTitulo"></div><p class="muted">Envía lo de estas áreas y suena lo de estas áreas y lo de toda la planta. Los cambios a un pendiente que ya está en la nube se envían siempre.</p></div>
         <div class="reminder-actions"><button class="btn btn-p" id="nubeAhora" type="button" onclick="Envios.ahora()">Enviar ahora</button><button class="btn btn-s" type="button" onclick="Envios.desconectar()">Desconectar</button></div>
       </div>
     </div>

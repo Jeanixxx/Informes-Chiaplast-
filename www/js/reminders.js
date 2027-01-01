@@ -7,21 +7,18 @@ function renderReminders(){
   const list=$('reminderList');if(!list)return;
   const items=loadReminders().sort((a,b)=>(a.due||'').localeCompare(b.due||''));
   if(!items.length){list.innerHTML='<div class="empty">Sin avisos.</div>';return}
-  const now=Date.now(),st=Pendientes.leer(),hechas=new Set(loadKanban().filter(t=>t.status==='done').map(t=>t.id));
+  const now=Date.now(),st=Pendientes.leer(),como=Pendientes.comoSuena(),hechas=new Set(loadKanban().filter(t=>t.status==='done').map(t=>t.id));
   list.innerHTML=items.map(item=>{
     const done=item.status==='done',due=Date.parse(item.due),fijo=Pendientes.fijo('recordatorio',item),origen=Pendientes.origen('recordatorio',item,st);
-    const state=done?'Completado':hechas.has(item.taskId)?'Tarea terminada':item.notified?'Aviso emitido':Number.isFinite(due)&&due<now?'Vencido · pendiente':!Number.isFinite(due)?'Sin fecha':Pendientes.suena('recordatorio',item)?'Programado':'De otra área: no suena aquí';
+    const state=done?'Completado':hechas.has(item.taskId)?'Tarea terminada':item.notified?'Aviso emitido':Number.isFinite(due)&&due<now?'Vencido · pendiente':!Number.isFinite(due)?'Sin fecha':como(item);
     const when=!Number.isFinite(due)?[item.date,item.time].filter(Boolean).join(' · '):item.time?new Date(due).toLocaleString():fmtD(item.date)+', sin hora: 8:00 a. m.';
     return '<article class="reminder-item'+(done?' is-done':'')+'" data-pendiente="'+esc(item.id)+'"><div><b>'+esc(item.text)+'</b></div><span class="chip">'+esc(state)+'</span><div class="reminder-meta">'+esc(when)+(item.machine?' · '+esc(item.machine):'')+(item.taskId?' · Vinculado al tablero':'')+'</div>'
       +(origen?'<div class="reminder-meta">'+esc(origen)+'</div>':'')+(item.details?'<div class="reminder-meta">'+esc(item.details)+'</div>':'')
       +'<div class="reminder-actions">'+(fijo?'':'<button class="btn btn-s" type="button" onclick="editReminder(pendienteDe(this))">Editar</button>')+'<button class="btn btn-s" type="button" onclick="toggleReminderStatus(pendienteDe(this))">'+(done?'Reabrir':'Completar')+'</button>'+(fijo?'':'<button class="btn btn-s" type="button" onclick="deleteReminder(pendienteDe(this))">Eliminar</button>')+'</div>'+(fijo?'<div class="reminder-meta">Se cambia y se elimina en Statistics</div>':'')+'</article>';
   }).join('');
 }
-/* Vuelve a pedir todas las alarmas. Sin el permiso se abre Ajustes una sola vez; al concederlo, onResume las programa todas. */
-function syncNativeReminders(){
-  if(Pendientes.alarmas({todas:true,abrir:true})==='permission_required')toast('Autoriza las alarmas exactas en Ajustes para recibir avisos puntuales.');
-}
-window.syncNativeReminders=syncNativeReminders;
+/* Android la llama al volver a la app, también después de cerrar la pregunta de un permiso. */
+window.syncNativeReminders=()=>Pendientes.volver();
 /* Se tocó la notificación. Con la app cerrada, Android avisa antes de que termine de abrir: se guarda hasta entonces. */
 let avisoPorAbrir='';
 window.openReminderFromNotification=function(id){
@@ -51,7 +48,10 @@ function addReminder(event){
   /* A una tarea de la nube no se le inventa fecha límite: sonaría además a las 8:00. */
   if(item.taskId){const tasks=loadKanban(),task=tasks.find(t=>t.id===item.taskId);if(task){task.reminderId=id;if(!task.due&&!task.nube)task.due=date;saveKanban(tasks)}}
   let message='Recordatorio guardado en este dispositivo. En navegador, el aviso requiere mantener Chiaplast abierta.';
-  if(Bridge.available){const result=Pendientes.alarmas({abrir:true});if(result==='permission_required')message='Guardado. Autoriza las alarmas exactas en Ajustes para recibir el aviso puntual.';else if(result==='error')message='Guardado localmente; Android no pudo programar la notificación.';else message='Recordatorio guardado y programado en Android.'}
+  if(Bridge.available){
+    Pendientes.alarmas();const falta=Pendientes.falta(),como=Pendientes.comoSuena()(item);
+    message='Recordatorio guardado'+(como==='Programado'?' y programado en Android.':como==='No se pudo programar'?', pero Android no pudo programarlo.':'.'+(falta?'':' '+como+'.'))+(falta?' '+falta:'');
+  }
   $('reminderId').value='';$('reminderTaskId').value='';$('reminderText').value='';$('reminderMachine').value='';
   renderReminders();renderKanban();renderHomeFollowup();toast(message);
 }
@@ -64,12 +64,13 @@ function editReminder(id){
 }
 function toggleReminderStatus(id){
   const items=loadReminders(),item=items.find(r=>r.id===id);if(!item)return;
-  item.status=item.status==='done'?'pending':'done';item.updatedAt=Date.now();
+  item.status=item.status==='done'?'pending':'done';item.updatedAt=Date.now();delete item.conTarea;
   if(item.status==='pending')item.notified=false;
   if(!saveReminders(items))return;
-  const tasks=loadKanban(),task=tasks.find(t=>t.id===item.taskId||t.reminderId===id);
-  if(task){task.status=item.status==='done'?'done':'todo';saveKanban(tasks)}
-  Pendientes.alarmas();renderReminders();renderKanban();renderHomeFollowup();
+  /* Su tarea se termina con el último aviso abierto, no antes. Reabrir uno la reabre. */
+  const task=loadKanban().find(t=>t.id===item.taskId||t.reminderId===id),hecho=item.status==='done';
+  if(task&&(task.status==='done')!==hecho&&!(hecho&&avisosDe(items,task).some(r=>r.status!=='done')))moveKanbanTask(task.id,hecho?'done':'todo');
+  else{Pendientes.alarmas();renderReminders();renderKanban();renderHomeFollowup()}
 }
 function deleteReminder(id){
   const items=loadReminders(),item=items.find(r=>r.id===id);if(!item)return;if(Pendientes.fijo('recordatorio',item)){toast('Se elimina en Statistics.');return}

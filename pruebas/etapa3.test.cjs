@@ -168,7 +168,7 @@ async function restaurar(dev,b,name){
     await atras();ok(a.scr()==='plano','Atrás regresa al plano');igual(JSON.parse(a.ev("JSON.stringify(dailyOpenDrafts().map(x=>x.s.machine+'='+x.s.fields.obs))")),['BK-3=a medias'],'y la que estaba a medias sigue en «Sin terminar»');
     /* recorrido: último folio */
     a.answers=[true,true];await a.ev('finishDailyBatch()');a.ev('openPlano()');a.click('DIM',a.$('planoDibujo'));pulsar(a.w,maq(a,'DIM:BM-2'));ok(/Último folioMTTO-2026-\w+-00002Diario/.test(hoja().textContent),'el folio del recorrido cuenta para cada una de sus máquinas');
-    a.w.document.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await a.sleep(40);ok(hoja().hidden,'Escape cierra la hoja');
+    a.w.document.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));for(let i=0;i<100&&!hoja().hidden;i++)await a.sleep(10);ok(hoja().hidden,'Escape cierra la hoja');
     pulsar(a.w,maq(a,'DIM:HORNO-5'));ok(/Por confirmarEl croquis trae 4 hornos/.test(hoja().textContent)&&/Sin lugar en el dibujo/.test(a.$('planoDibujo').textContent),'las que no están en el dibujo también se abren, con su duda');
     a.w.history.back();await a.sleep(40);a.ev('showHelp()');ok(/Toca un área/.test(a.$('helpText').textContent),'la ayuda explica el plano');
     ok(!a.errs.length&&!a.log.alerts.length,'sin errores '+a.errs.join());a.close();

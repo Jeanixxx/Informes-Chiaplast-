@@ -164,5 +164,6 @@ jobs:
             /tmp/mezcla.json
             /tmp/nube.png
             /tmp/aviso.png
+            /tmp/permiso.png
           if-no-files-found: ignore
           retention-days: 7

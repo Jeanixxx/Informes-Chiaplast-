@@ -34,7 +34,9 @@ const ReglaPendientes=(()=>{
 
   /* ---------- Lo que mandan las tablets ---------- */
   const ESTADO={tarea:'status',recordatorio:'done'},ms=t=>Date.parse(t||'')||0;
-  const esDia=v=>v===''||(typeof v==='string'&&Registro.esFecha(v)),texto=tope=>v=>typeof v==='string'?v.trim().slice(0,tope):undefined,uno=bien=>v=>bien(v)?v:undefined;
+  /* Sin medios emojis (los deja un corte a la mitad) ni el carácter nulo: la nube no los acepta. */
+  const sinSueltos=v=>v.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF\0]/g,x=>x.length===2?x:'');
+  const esDia=v=>v===''||(typeof v==='string'&&Registro.esFecha(v)),texto=tope=>v=>typeof v==='string'?sinSueltos(v.trim().slice(0,tope)):undefined,uno=bien=>v=>bien(v)?v:undefined;
   /* Cómo se lee cada campo; undefined = no se entiende y ese campo no se toma. */
   const COMUNES={title:v=>texto(300)(v)||undefined,owner:texto(200),details:texto(4000),machine:texto(200),machineLabel:texto(200),createdAt:uno(v=>typeof v==='string'&&ms(v)>0)};
   const CAMPOS={
@@ -48,24 +50,28 @@ const ReglaPendientes=(()=>{
   function leerCambios(tipo,cambios){
     const r={};Object.keys(CAMPOS[tipo]).forEach(k=>{const v=CAMPOS[tipo][k](cambios[k]);if(v!==undefined)r[k]=v});return r;
   }
-  /* Un renglón del buzón → {orden, recibido, tipo, id, nube, nuevo, baja, cambios}, o null si no se entiende. */
+  /* Un renglón del buzón → {orden, recibido, tipo, id, nube, nuevo, baja, cambios, visto}, o null si no se entiende. */
   function leerEnvio(fila){
     const r=fila&&fila.registro,orden=Number(fila&&fila.orden);
     if(!r||typeof r!=='object'||r.v!==1||!Object.prototype.hasOwnProperty.call(CAMPOS,r.tipo)||typeof r.id!=='string'||!r.id||r.id.length>200||!Number.isSafeInteger(orden)||!r.cambios||typeof r.cambios!=='object')return null;
-    const fijo=nubeDe(r.tipo,r.id),nuevo=r.nuevo===true;
-    /* Solo se elimina desde una tablet lo que nació en una. */
-    return {orden,recibido:fila.recibido_en,tipo:r.tipo,id:r.id,nube:nuevo?fijo:String(r.nube||''),nuevo,baja:r.baja===true&&(nuevo||r.nube===fijo),modificado:String(r.modificado||''),cambios:leerCambios(r.tipo,r.cambios)};
+    const fijo=nubeDe(r.tipo,r.id),nuevo=r.nuevo===true,nube=nuevo?fijo:String(r.nube||''),cambios=leerCambios(r.tipo,r.cambios),v=r.visto||{},hora=t=>typeof t==='string'&&ms(t)>0?t:'';
+    /* De lo que no nació en una tablet, una tablet solo cambia el estado: ni lo demás ni eliminarlo. */
+    if(nube!==fijo)Object.keys(cambios).forEach(k=>{if(k!==ESTADO[r.tipo])delete cambios[k]});
+    return {orden,recibido:fila.recibido_en,tipo:r.tipo,id:r.id,nube,nuevo,baja:r.baja===true&&nube===fijo,modificado:String(r.modificado||''),cambios,visto:{estado:hora(v.estado),resto:hora(v.resto)}};
   }
+  /* Cuándo se cambió en una computadora: el estado, y lo demás. updatedAt: así lo dejan la 1.7.0 y las anteriores. */
+  const horas=r=>({estado:String((ms(r.updatedAt)>ms(r.estadoEn)?r.updatedAt:r.estadoEn)||''),resto:String(r.editadoEn||'')});
   /* Un envío sobre el registro que hay (null = no existe). Devuelve el mismo si no cambia nada, uno nuevo, o null si no queda
-     ninguno. borrado: alguien lo eliminó en Statistics. */
+     ninguno. borrado: alguien lo eliminó en Statistics. Solo el alta trae createdAt: sin él no nace, porque estaría incompleto. */
   function aplicar(actual,envio,borrado){
     if(actual&&(Number(actual.envio)||0)>=envio.orden)return actual;
-    if(borrado||(!actual&&(!envio.nuevo||envio.baja||!envio.cambios.title)))return actual;
+    if(borrado||(!actual&&(!envio.nuevo||envio.baja||!envio.cambios.title||!envio.cambios.createdAt)))return actual;
     if(envio.baja)return null;
     if(!actual)return {id:envio.id,...VACIO[envio.tipo],...envio.cambios,envio:envio.orden};
-    /* Lo que se cambió en la computadora después de que llegó el envío se queda. */
-    const estado=Math.max(ms(actual.estadoEn),ms(actual.updatedAt)),resto=ms(actual.editadoEn),llego=ms(envio.recibido),sale={...actual};
-    Object.keys(envio.cambios).forEach(k=>{if((k===ESTADO[envio.tipo]?estado:resto)<=llego)sale[k]=envio.cambios[k]});
+    /* Lo que se cambió en la computadora después de que llegó el envío se queda, salvo que la tablet ya lo tuviera a la vista:
+       así el reloj adelantado de una computadora no borra lo que se hizo después. */
+    const aqui=horas(actual),llego=ms(envio.recibido),visto=envio.visto||{},sale={...actual};
+    Object.keys(envio.cambios).forEach(k=>{const de=k===ESTADO[envio.tipo]?'estado':'resto';if(ms(aqui[de])<=Math.max(llego,ms(visto[de])))sale[k]=envio.cambios[k]});
     sale.envio=envio.orden;return sale;
   }
 
@@ -89,14 +95,15 @@ const ReglaPendientes=(()=>{
     return m?areaVisible(m.area)+' · '+m.nombre:/^general$/i.test(t)?'':t.replace(/^(Cam|Dim|Bsl)(?= · )/,x=>x.toUpperCase());
   }
   function deMaquina(id,escrito){
-    const m=MAQUINA.get(id||maquinaId('',escrito)),t=String(escrito||'').trim();
+    const m=MAQUINA.get(id||maquinaId('',escrito)),t=sinSueltos(String(escrito||'').trim());
     return m?{machine:m.nombre,machineLabel:areaVisible(m.area)+' · '+m.nombre}:{machine:'',machineLabel:t||'General'};
   }
   const deMs=t=>{const d=new Date(Number(t)>0?Number(t):NaN);return isNaN(d)?'':d.toISOString()};
+  const limpio=v=>sinSueltos(String(v||''));
   /* Los campos de uno de la tablet, con los nombres de Statistics. */
   const campos={
-    tarea:t=>({title:String(t.title||''),...deMaquina(t.maquinaId,t.area),due:String(t.due||''),owner:String(t.owner||''),details:String(t.details||''),status:t.status||'todo'}),
-    recordatorio:r=>({title:String(r.text||''),...deMaquina(r.maquinaId,r.machine),date:String(r.date||''),time:String(r.time||''),owner:String(r.owner||''),details:String(r.details||''),done:r.status==='done',tarea:String(r.taskId||'')})
+    tarea:t=>({title:limpio(t.title),...deMaquina(t.maquinaId,t.area),due:String(t.due||''),owner:limpio(t.owner),details:limpio(t.details),status:t.status||'todo'}),
+    recordatorio:r=>({title:limpio(r.text),...deMaquina(r.maquinaId,r.machine),date:String(r.date||''),time:String(r.time||''),owner:limpio(r.owner),details:limpio(r.details),done:r.status==='done',tarea:String(r.taskId||'')})
   };
   const creadoEn=(tipo,x)=>deMs(tipo==='tarea'?x.created:x.createdAt)||new Date().toISOString();
   const horaDe=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m&&m[1]<24&&m[2]<60?m[1].padStart(2,'0')+':'+m[2]:''};
@@ -113,9 +120,10 @@ const ReglaPendientes=(()=>{
     tarea:(r,antes)=>({...antes,title:t(r.title),...lugar(r,antes,'area'),due:Registro.esFecha(r.due)?r.due:'',owner:t(r.owner),details:t(r.details),status:['todo','doing','done'].includes(r.status)?r.status:'todo',created:antes&&antes.created||ms(r.createdAt)||Date.now()}),
     recordatorio(r,antes){
       const date=t(r.date),time=horaDe(r.time),status=r.done===true?'done':'pending',otra=!antes||antes.date!==date||(antes.time||'')!==time||(antes.status==='done'&&status!=='done');
+      if(antes&&status!=='done'){antes={...antes};delete antes.conTarea}
       return {...antes,text:t(r.title),...lugar(r,antes,'machine'),date,time,due:enIso(date,time),owner:t(r.owner),details:t(r.details),status,taskId:t(r.tarea),notified:otra?false:!!antes.notified,createdAt:antes&&antes.createdAt||ms(r.createdAt)||Date.now()};
     }
   };
   const zonaDe=x=>String(x.maquinaId||'').split(':')[0]||x.zona||'';
-  return {idFijo,nubeDe,leerEnvio,aplicar,VACIO,campos,creadoEn,aTablet,areaDe,zonaDe,etiqueta,horaDe,cuando};
+  return {idFijo,nubeDe,leerEnvio,aplicar,horas,VACIO,campos,creadoEn,aTablet,areaDe,zonaDe,etiqueta,horaDe,cuando};
 })();

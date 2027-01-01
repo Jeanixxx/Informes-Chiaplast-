@@ -50,7 +50,7 @@ function show(id){
     if(!$('reminderDate').value)$('reminderDate').value=when.date;
     if(!$('reminderTime').value)$('reminderTime').value=when.time;
     $('browserNotificationBtn').hidden=!!(Bridge.available);
-    renderReminders();syncNativeReminders();
+    Pendientes.volver();
   }
 }
 function go(id){history.pushState({s:id},'');show(id)}
@@ -521,7 +521,7 @@ Promise.all([storageReady,new Promise(r=>setTimeout(r,1500))]).then(()=>{
   syncAppState();
   root(AppState.session?'menu':'login');
   if(avisoPorAbrir&&AppState.session)openReminderFromNotification(avisoPorAbrir);
-  Pendientes.alarmas({todas:true}); // Android las olvida si se fuerza el cierre de la app
+  Pendientes.volver(); // pone todas las alarmas: Android las olvida si se fuerza el cierre de la app
   Envios.arrancar().catch(()=>{});
   revisarRespaldoAlAbrir().catch(()=>{}).then(()=>Preventivos.avisarIlegibles()).then(()=>revisarNotas()).catch(()=>{});
 });
