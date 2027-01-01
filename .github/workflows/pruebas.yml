@@ -2,7 +2,7 @@ name: Pruebas
 
 on:
   push:
-    branches: [etapa-1-respaldo-y-candados, etapa-2-detener-perdidas, etapa-3-punto-medio, etapa-4-registro-preventivo, etapa-6-conectar]
+    branches: [etapa-1-respaldo-y-candados, etapa-2-detener-perdidas, etapa-3-punto-medio, etapa-4-registro-preventivo, etapa-6-conectar, etapa-7-pendientes]
   workflow_dispatch:
 
 permissions:
@@ -43,6 +43,7 @@ jobs:
       - run: node pruebas/etapa4-doc.test.cjs
       - run: node --check pruebas/emulador.mjs && node --check pruebas/fotos.mjs
       - run: node pruebas/etapa6.test.cjs
+      - run: node pruebas/etapa7.test.cjs
 
   apk:
     runs-on: ubuntu-latest
@@ -124,7 +125,7 @@ jobs:
           export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
           keytool -genkeypair -keystore "$ANDROID_KEYSTORE_PATH" -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 18250 -alias informes -dname "CN=Informes Chiaplast" -storepass "$ANDROID_KEYSTORE_PASSWORD"
           gradle --no-daemon -q assembleRelease && cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/final.apk"
-          sed -i 's/val appVersion = "1.5.0"/val appVersion = "1.5.1"/' app/build.gradle.kts && grep -q 'appVersion = "1.5.1"' app/build.gradle.kts
+          sed -i 's/val appVersion = "1.6.0"/val appVersion = "1.6.1"/' app/build.gradle.kts && grep -q 'appVersion = "1.6.1"' app/build.gradle.kts
           gradle --no-daemon -q assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk/siguiente.apk"
           git checkout app/build.gradle.kts
           ls -l "$RUNNER_TEMP/apk"
@@ -162,5 +163,6 @@ jobs:
             /tmp/herramientas.png
             /tmp/mezcla.json
             /tmp/nube.png
+            /tmp/aviso.png
           if-no-files-found: ignore
           retention-days: 7
