@@ -173,69 +173,7 @@ function loadParts(){
 }
 /* Al corregir un folio la lista va en su borrador: si quedara suelta, la heredaría el siguiente preventivo de la máquina. */
 function saveParts(){if(corrigiendo()){saveDraft();return}store.set(partsStorageKey(),JSON.stringify(readParts()));if(Runtime.firmado&&hayFirmas()&&Runtime.firmado!==huellaFirmada()){borrarFirmas();saveDraft()}}
-/* ===== Calendario local de órdenes preventivas ===== */
-const preventiveCalendarKey=()=>KEYS.preventiveCalendar;
-let currentPreventiveOrderId='';
-function loadPreventiveCalendar(){
-  try{const orders=JSON.parse(store.get(preventiveCalendarKey(),'[]'));return Array.isArray(orders)?orders:[]}
-  catch(e){return[]}
-}
-function savePreventiveCalendar(orders){return store.set(preventiveCalendarKey(),JSON.stringify(orders))}
 function calendarToday(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
-function addCalendarDays(value,count){
-  const parts=value.split('-').map(Number),d=new Date(parts[0],parts[1]-1,parts[2]);
-  d.setDate(d.getDate()+count);
-  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-}
-function updateCalendarMachines(){
-  const code=$('calendarArea').value,data=MACHINE_DB[code],machineSelect=$('calendarMachine');
-  machineSelect.innerHTML=data?'<option value="">Selecciona una máquina</option>'+data.machines.map(machine=>'<option value="'+esc(machine)+'">'+esc(machine)+'</option>').join(''):'<option value="">Primero selecciona un área</option>';
-  machineSelect.disabled=!data;
-}
-function updateCalendarPeriodHint(){
-  const date=$('calendarStartDate').value,week=$('calendarPeriod').value==='week';
-  $('calendarPeriodHint').textContent=!date?'':week?'Periodo de 7 días: del '+fmtD(date)+' al '+fmtD(addCalendarDays(date,6))+'.':'Programado para el '+fmtD(date)+'.';
-}
-function addPreventiveOrder(event){
-  event.preventDefault();
-  const code=$('calendarArea').value,data=MACHINE_DB[code],machine=$('calendarMachine').value,title=$('calendarTitle').value.trim(),startDate=$('calendarStartDate').value;
-  if(!data||!data.machines.includes(machine)||!title||!startDate){toast('Completa el trabajo, el área, la máquina y la fecha.');return}
-  const week=$('calendarPeriod').value==='week';
-  const order={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title,area:data.area,code,machine,maquinaId:maquinaId(code,machine),details:$('calendarDetails').value.trim(),period:week?'week':'day',startDate,endDate:week?addCalendarDays(startDate,6):startDate,status:'pending',createdAt:Date.now(),completedAt:null};
-  const orders=loadPreventiveCalendar();orders.push(order);
-  if(!savePreventiveCalendar(orders)){toast('No se pudo guardar la orden en este dispositivo.');return}
-  $('calendarTitle').value='';$('calendarDetails').value='';
-  renderPreventiveCalendar();renderHomeFollowup();toast('Orden preventiva agregada al calendario.');
-}
-function renderPreventiveCalendar(){
-  const target=$('preventiveCalendarList');if(!target)return;
-  const orders=loadPreventiveCalendar().sort((a,b)=>String(a.startDate).localeCompare(String(b.startDate))||Number(b.createdAt||0)-Number(a.createdAt||0));
-  target.innerHTML=orders.length?orders.map(order=>{
-    const done=order.status==='done',overdue=!done&&order.endDate<calendarToday(),status=done?'Hecho':'Aún no hecho';
-    const dates=order.period==='week'?'Periodo: '+fmtD(order.startDate)+' – '+fmtD(order.endDate):'Fecha: '+fmtD(order.startDate);
-    return '<article class="calendar-item'+(done?' is-done':overdue?' is-overdue':'')+'"><b>'+esc(order.title)+'</b><div class="calendar-meta">'+esc(order.area)+' · '+esc(order.machine)+'<br>'+esc(dates)+'<br><span class="calendar-status '+(done?'is-done':'is-pending')+'">'+status+'</span></div><button type="button" class="btn btn-s" style="width:100%;min-height:42px" onclick="openPreventiveOrder(&quot;'+esc(order.id)+'&quot;)">Abrir orden</button></article>';
-  }).join(''):'<div class="empty">No hay órdenes programadas. Agrega una orden para verla en este calendario.</div>';
-}
-function openPreventiveOrder(id){
-  if(!loadPreventiveCalendar().some(order=>order.id===id)){toast('No se encontró la orden preventiva.');return}
-  currentPreventiveOrderId=id;go('preventiveOrder');
-}
-function renderPreventiveOrder(){
-  const target=$('preventiveOrderDetail');if(!target)return;
-  const order=loadPreventiveCalendar().find(item=>item.id===currentPreventiveOrderId);
-  if(!order){$('preventiveOrderSubtitle').textContent='Orden no disponible';target.innerHTML='<p class="empty">No se encontró esta orden en el dispositivo.</p>';return}
-  const done=order.status==='done',dates=order.period==='week'?'Del '+fmtD(order.startDate)+' al '+fmtD(order.endDate)+' (7 días)':fmtD(order.startDate);
-  $('preventiveOrderSubtitle').textContent=order.machine+' · '+(done?'Hecho':'Aún no hecho');
-  target.innerHTML='<h2>'+esc(order.title)+'</h2><p class="calendar-status '+(done?'is-done':'is-pending')+'">'+(done?'Hecho':'Aún no hecho')+'</p><p><b>Área:</b> '+esc(order.area)+'</p><p><b>Máquina:</b> '+esc(order.machine)+'</p><p><b>Programación:</b> '+esc(dates)+'</p>'+(order.details?'<p><b>Detalle:</b> '+esc(order.details)+'</p>':'')+(done&&order.completedAt?'<p><b>Marcado como hecho:</b> '+esc(new Date(order.completedAt).toLocaleString('es-MX'))+'</p>':'')+(done?'<button type="button" class="btn btn-s" onclick="setPreventiveOrderStatus(&quot;pending&quot;)">Marcar como aún no hecho</button>':'<button type="button" class="btn btn-p" onclick="setPreventiveOrderStatus(&quot;done&quot;)">Marcar como hecho</button>');
-}
-function setPreventiveOrderStatus(status){
-  if(status!=='done'&&status!=='pending')return;
-  const orders=loadPreventiveCalendar(),order=orders.find(item=>item.id===currentPreventiveOrderId);if(!order)return;
-  const previousStatus=order.status,previousCompletedAt=order.completedAt;
-  order.status=status;order.completedAt=status==='done'?Date.now():null;
-  if(!savePreventiveCalendar(orders)){order.status=previousStatus;order.completedAt=previousCompletedAt;toast('No se pudo actualizar el estado de la orden.');return}
-  renderPreventiveOrder();renderPreventiveCalendar();renderHomeFollowup();
-}
 /* ===== Tablero mensual de mantenimiento preventivo =====
    Replica el plano de la planta. No guarda nada: dice qué máquinas tienen un preventivo liberado en el mes, según el
    registro (preventivos.js). Lo que antes se palomeaba (mtto_pm_board_AAAA-MM) se sigue leyendo, pero ya no se escribe. */

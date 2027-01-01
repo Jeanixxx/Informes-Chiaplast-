@@ -23,7 +23,7 @@ function show(id){
   const app=document.querySelector('.app');
   const showChrome=id!=='splash'&&id!=='login';
   app.classList.toggle('has-chrome',showChrome);
-  const preventiveScreen=['preventiveCalendar','preventiveOrder','preventiveArea','preventiveMachine','preventiveBoard','preventiveDrafts','releaseFinal'].includes(id)||(id==='form'&&Runtime.workflow==='preventive');
+  const preventiveScreen=['preventiveArea','preventiveMachine','preventiveBoard','preventiveDrafts','releaseFinal'].includes(id)||(id==='form'&&Runtime.workflow==='preventive');
   document.querySelectorAll('.app-sidebar [data-nav]').forEach(button=>button.classList.toggle('active',button.dataset.nav===id||(preventiveScreen&&button.dataset.nav==='preventive')));
   const user=currentUser()||'Técnico';$('topbarUser').textContent=user;
   $('topbarInitials').textContent=user.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w.charAt(0).toUpperCase()).join('')||'T';
@@ -40,8 +40,6 @@ function show(id){
   if(id==='preventiveBoard')renderPmBoard();
   if(id==='weeklyCalendar')renderWeekly();
   if(id==='plano')renderPlano();
-  if(id==='preventiveCalendar')renderPreventiveCalendar();
-  if(id==='preventiveOrder')renderPreventiveOrder();
   if(id==='dailyArea')renderDailyDrafts();
   if(id==='dailyBatch') renderDailyBatch();
   if(id==='kanban') renderKanban();
@@ -55,18 +53,6 @@ function show(id){
   }
 }
 function go(id){history.pushState({s:id},'');show(id)}
-function renderDashboardMetrics(){
-  const today=new Date().toLocaleDateString('es-MX');
-  const recent=getRecent(),inspections=recent.filter(report=>String(report.w||'').includes(today)).length;
-  const orders=loadPreventiveCalendar().filter(order=>order.status!=='done').length;
-  const tasks=loadKanban().filter(task=>(task.status||'todo')!=='done').length;
-  $('metricInspections').textContent=String(inspections);
-  $('metricInspectionCaption').textContent=inspections===1?'Reporte guardado hoy':'Reportes guardados hoy';
-  $('metricOrders').textContent=String(orders);
-  $('metricOrderCaption').textContent=orders===1?'Orden pendiente':'Órdenes pendientes';
-  $('metricTasks').textContent=String(tasks);
-  $('metricTaskCaption').textContent=tasks===1?'Tarea abierta':'Tareas abiertas';
-}
 function updateDashboardClock(){
   const now=new Date(),clock=$('dashboardClock');
   const date=$('dashboardDate');if(date){const t=now.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/,/g,'');date.textContent=t.charAt(0).toUpperCase()+t.slice(1)}
@@ -74,14 +60,6 @@ function updateDashboardClock(){
 }
 updateDashboardClock();setInterval(updateDashboardClock,30000);
 function openReminders(){go('reminders')}
-function openPreventiveCalendar(){
-  openPreventiveBoard();return;
-  if(!$('calendarStartDate').value)$('calendarStartDate').value=calendarToday();
-  if(!$('calendarArea').options.length||$('calendarArea').options.length===1){
-    $('calendarArea').innerHTML='<option value="">Selecciona un área</option>'+Object.keys(MACHINE_DB).map(code=>'<option value="'+code+'">'+esc(MACHINE_DB[code].area)+'</option>').join('');
-  }
-  updateCalendarPeriodHint();go('preventiveCalendar');
-}
 function openNotes(area,machine){$('noteArea').value=area||'General';$('noteMachine').value=machine||'';go('notes')}
 function openNoteForCurrentContext(){openNotes(Runtime.area||'General',Runtime.machine||'')}
 function puntosEnFalla(){return (Runtime.rows||[]).filter(r=>!r[2]&&!/^(Observaciones|Comentarios)/.test(r[0])&&/^(FALLA|NO)$/i.test(String(r[1]||'').trim())).map(r=>r[0])}
@@ -208,20 +186,11 @@ async function signIn(){
   finally{b.disabled=false;b.textContent='Continuar'}
 }
 function logout(){
-  AppState.session=false;AppState.user='';store.del(KEYS.session);store.del(KEYS.user);tok={v:'',exp:0};
-  try{const p=GA();p&&p.signOut()}catch(e){}
+  AppState.session=false;AppState.user='';store.del(KEYS.session);store.del(KEYS.user);
   history.replaceState({s:'login'},'');show('login');
 }
 
 /* Flujo */
-function pick(name,code){
-  resetRuntime('preventive',{area:name,code});
-  if(isExt()){
-    $('checkArea').textContent=name;
-    go('checkType');buzz(10);return;
-  }
-  startCheck('preventive');
-}
 function startCheck(kind){
   Runtime.checkType=kind;
   $('form').dataset.mode=kind;

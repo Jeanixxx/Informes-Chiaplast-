@@ -97,22 +97,6 @@
   </div>
 </section>
 
-<!-- Selección de chequeo para extrusoras -->
-<section id="checkType" class="screen">
-  <header class="bar">
-    <button class="iconbtn" onclick="history.back()" aria-label="Atrás">‹</button>
-    <h1>Tipo de chequeo<small id="checkArea"></small></h1>
-  </header>
-  <div class="body">
-    <button class="area" style="width:100%;margin-bottom:12px" onclick="startCheck('daily')">
-      <b style="font-size:20px">Chequeo diario</b>
-    </button>
-    <button class="area" style="width:100%" onclick="startCheck('preventive')">
-      <b style="font-size:20px">Mantenimiento preventivo</b>
-    </button>
-  </div>
-</section>
-
 <!-- Selección de área para mantenimiento preventivo -->
 <section id="preventiveArea" class="screen">
   <header class="bar">
@@ -496,40 +480,6 @@
     <div id="planoDibujo"></div>
   </div>
   <div id="planoHoja" class="plano-tapa" hidden onclick="if(event.target===this)history.back()"><div class="plano-hoja" role="dialog" aria-labelledby="planoHojaNombre" tabindex="-1"></div></div>
-</section>
-
-<section id="preventiveCalendar" class="screen">
-  <header class="bar">
-    <button class="iconbtn" onclick="go('menu')" aria-label="Atrás">‹</button>
-    <h1>Tablero mensual de preventivos<small>Seguimiento mensual por máquina</small></h1>
-  </header>
-  <div class="body">
-    <form class="card" id="preventiveCalendarForm" onsubmit="addPreventiveOrder(event)">
-      <h2 style="margin:0 0 16px">Nueva orden preventiva</h2>
-      <div class="f"><label for="calendarTitle">Trabajo pendiente</label><input id="calendarTitle" maxlength="140" required placeholder="Ej. Lubricar chumaceras"></div>
-      <div class="two">
-        <div class="f"><label for="calendarArea">Área</label><select id="calendarArea" required onchange="updateCalendarMachines()"><option value="">Selecciona un área</option></select></div>
-        <div class="f"><label for="calendarMachine">Máquina</label><select id="calendarMachine" required disabled><option value="">Primero selecciona un área</option></select></div>
-      </div>
-      <div class="f"><label for="calendarPeriod">Periodo</label><select id="calendarPeriod" onchange="updateCalendarPeriodHint()"><option value="day">Día específico</option><option value="week">Periodo de una semana (7 días)</option></select></div>
-      <div class="f"><label for="calendarStartDate">Fecha</label><input id="calendarStartDate" type="date" required onchange="updateCalendarPeriodHint()"><small id="calendarPeriodHint" class="muted"></small></div>
-      <div class="f"><label for="calendarDetails">Detalle de la orden (opcional)</label><textarea id="calendarDetails" rows="2" maxlength="500" placeholder="Materiales, responsable u observaciones"></textarea></div>
-      <button class="btn btn-p" type="submit" style="width:100%">Agregar al calendario</button>
-    </form>
-    <div class="h2">Órdenes programadas</div>
-    <div id="preventiveCalendarList" aria-live="polite"></div>
-    <p class="muted" style="font-size:13px">Las órdenes se guardan en este dispositivo y se separan del modo demo.</p>
-  </div>
-</section>
-
-<section id="preventiveOrder" class="screen">
-  <header class="bar">
-    <button class="iconbtn" onclick="go('preventiveCalendar')" aria-label="Volver al calendario">‹</button>
-    <h1>Orden preventiva<small id="preventiveOrderSubtitle"></small></h1>
-  </header>
-  <div class="body">
-    <div id="preventiveOrderDetail" class="card calendar-detail"></div>
-  </div>
 </section>
 
 <section id="kanban" class="screen">
