@@ -693,6 +693,8 @@ input.bad,textarea.bad,select.bad{border-color:var(--err);background:var(--err-s
   .pm-plant{grid-template-columns:repeat(6,minmax(0,1fr))}
   .pm-zone[data-z=CAM],.pm-zone[data-z=DIM],.pm-zone[data-z=BSL]{grid-column:span 2}
   .pm-zone[data-z=EXT1],.pm-zone[data-z=EXT2]{grid-column:span 3}
+  /* IMP mide la mitad que las demás: sus tres máquinas van una sobre otra, a la altura de los tres renglones de CAM. */
+  .pm-zone[data-z=IMP] .pm-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:699px){
   .pm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -926,7 +928,7 @@ button:not(.parts-remove),.kanban-actions button,.reminder-actions .btn{min-heig
 .wk-daybody{display:flex;flex-direction:column;gap:6px;padding:0 4px 8px}
 .wk-place{min-height:44px;padding:0 4px;border-radius:var(--u-r);border:2px dashed var(--focus);background:var(--surface);color:var(--u-azul-letra);font-size:13px;font-weight:800}
 .wk-place.wk-place-cancel{border:1px solid var(--u-linea2);color:var(--muted)}
-.wk-items{margin:0;padding:0;display:flex;flex-direction:column;gap:6px;height:calc(var(--wk-slots) * var(--wk-item-h) + (var(--wk-slots) - 1) * 6px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--u-linea2) transparent}
+.wk-items{margin:0;padding:0;display:flex;flex-direction:column;gap:6px;height:calc(var(--wk-slots) * var(--wk-fila,var(--wk-item-h)) + (var(--wk-slots) - 1) * 6px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--u-linea2) transparent}
 /* Tarjeta de un día: <div> con dos botones hermanos; el grande ocupa toda la tarjeta y ✕ va encima a la derecha. */
 .wk-item{flex:none;position:relative;height:var(--wk-item-h);border-radius:var(--u-r);background:var(--surface);border:1px solid var(--u-linea2);transition:transform 120ms,opacity 120ms}
 .wk-item.is-picked{background:var(--u-azul-suave);border:2px solid var(--focus)}
@@ -1223,6 +1225,14 @@ input,select,textarea{border-color:var(--u-linea2)}
 #hoja .confirm-summary{margin-top:8px}
 .pm-acciones{flex-wrap:wrap}
 .pm-acciones .btn{flex:1 1 200px}
+/* No liberada: corregir va primero y a todo lo ancho; las otras dos, a la mitad. */
+#hoja .pm-no-liberada .btn{flex:1 1 calc(50% - 10px);padding:0 10px}
+#hoja .pm-no-liberada .btn-p{flex-basis:100%}
+.pm-aviso{padding-top:10px;border-top:1px solid var(--line)}
+.preventive-status-folio{color:var(--u-aten);font-size:15px}
+.done-screen.is-aviso{background:var(--bg)}
+.done-screen.is-aviso .tick{border-color:var(--u-aten-vivo);background:var(--u-aten-suave);color:var(--u-aten)}
+.done-screen.is-aviso .done-kicker{color:var(--u-aten)}
 .pm-hoja-fecha{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 .nombres{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .nombres[hidden]{display:none}
@@ -1240,3 +1250,17 @@ input,select,textarea{border-color:var(--u-linea2)}
 .wk-item-estado{display:block;font-size:13px;font-weight:700;color:var(--u-gris)}
 .wk-item.is-done .wk-item-estado{color:var(--u-bien)}
 .wk-item.is-no .wk-item-estado{color:var(--u-aten)}
+.wk-item-estado span{white-space:nowrap}
+/* En tablet la tarjeta crece para que el estado se lea completo, en dos renglones si hace falta, sin quitarle lugar al nombre. */
+@media(min-width:700px){
+  #weeklyCalendar .wk.con-estado{--wk-fila:96px}
+  #weeklyCalendar .wk-item.con-estado{height:auto;min-height:var(--wk-item-h)}
+  #weeklyCalendar .wk-item.con-estado .wk-item-main{height:auto;min-height:calc(var(--wk-item-h) - 2px)}
+  #weeklyCalendar .wk-item.con-estado .wk-item-name{display:block;overflow:visible}
+  #weeklyCalendar .wk-item.con-estado .wk-item-estado{line-height:1.15;overflow-wrap:anywhere}
+  #weeklyCalendar.wk-dense .wk.con-estado{--wk-fila:72px}
+  #weeklyCalendar.wk-dense .wk-item.con-estado .wk-item-main{grid-template-rows:26px auto;align-content:start;padding:0 2px 5px 6px}
+  #weeklyCalendar.wk-dense .wk-item.con-estado .wk-item-area{padding-right:28px}
+  #weeklyCalendar.wk-dense .wk-item.con-estado .wk-remove{top:0;right:0;transform:none}
+  #weeklyCalendar.wk-dense .wk-item.con-estado .wk-remove::before{inset:-3px -3px -1px -18px}
+}

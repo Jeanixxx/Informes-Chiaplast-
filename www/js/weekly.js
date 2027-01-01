@@ -160,8 +160,8 @@ function renderWeekly(){
         :'<button type="button" class="wk-place" data-wk="move-here" data-day="'+key+'">Mover aquí</button>'):'';
     /* Tarjeta = <div> con dos botones hermanos: el grande (seleccionar / arrastrar para mover) y ✕. */
     const card=m=>{const e=wkEstado(estado,m,key),picked=!!move&&move.day===key&&wkSame(move,m),attrs=' data-day="'+key+'" data-code="'+esc(m.code)+'" data-name="'+esc(m.name)+'"';
-      return '<div class="wk-item'+(e.clase?' '+e.clase:'')+(picked?' is-picked':'')+'" role="listitem">'
-        +'<button type="button" class="wk-item-main" data-wk="item"'+attrs+' aria-pressed="'+picked+'" aria-label="'+esc('Mover '+m.name+', '+dayName+(e.texto?'. '+e.texto:''))+'"><span class="wk-item-area">'+esc(wkLabel(m.code))+'</span><span class="wk-item-name">'+esc(m.name)+(e.texto?'<small class="wk-item-estado">'+esc(e.texto)+'</small>':'')+'</span></button>'
+      return '<div class="wk-item'+(e.clase?' '+e.clase:'')+(e.texto?' con-estado':'')+(picked?' is-picked':'')+'" role="listitem">'
+        +'<button type="button" class="wk-item-main" data-wk="item"'+attrs+' aria-pressed="'+picked+'" aria-label="'+esc('Mover '+m.name+', '+dayName+(e.texto?'. '+e.texto:''))+'"><span class="wk-item-area">'+esc(wkLabel(m.code))+'</span><span class="wk-item-name">'+esc(m.name)+(e.texto?'<small class="wk-item-estado">'+esc(e.texto).replace(/^Hecha (.+)$/,'Hecha <span>$1</span>')+'</small>':'')+'</span></button>'
         +'<button type="button" class="wk-remove" data-wk="remove"'+attrs+' aria-label="'+esc('Quitar '+m.name+' ('+wkLabel(m.code)+') del '+dayName)+'">'+wkIcon('M18 6 6 18M6 6l12 12')+'</button></div>'};
     return '<section class="wk-day'+(isToday?' is-today':'')+(move&&move.day===key?' is-origin':'')+'" data-day="'+key+'" data-wk-day="'+key+'" aria-label="'+esc(longName.charAt(0).toUpperCase()+longName.slice(1)+(isToday?' (hoy)':'')+' · '+list.length+' '+(list.length===1?'máquina':'máquinas'))+'">'
       +'<div class="wk-dayhead"><span class="wk-dow">'+WK_DIA[d.getDay()]+'</span><span class="wk-num">'+d.getDate()+'</span></div>'
@@ -198,7 +198,7 @@ function renderWeekly(){
     +'<div class="wk-dlg-actions"><button type="button" class="wk-btn-sec" data-wk="close">Cancelar</button><button type="button" class="wk-btn-pri" data-wk="generate">Generar PDF</button></div>'
     +'</div></div>':'';
 
-  root.innerHTML='<div class="wk'+(sel||move?' has-sel':'')+(Weekly.undo?' has-undo':'')+'" style="--wk-slots:'+slots+'">'
+  root.innerHTML='<div class="wk'+(dayHtml.includes('con-estado')?' con-estado':'')+(sel||move?' has-sel':'')+(Weekly.undo?' has-undo':'')+'" style="--wk-slots:'+slots+'">'
     /* La franja de la semana es el encabezado de la pantalla (sin logo); ‹ Volver solo se ve en celular. */
     +'<header class="wk-strip"><button type="button" class="wk-navbtn wk-back" data-wk="back" aria-label="Volver">'+wkIcon('m15 18-6-6 6-6')+'</button>'
     +'<div class="wk-titles"><h1 class="wk-title">Semana '+info.weekNum+' · '+esc(info.month)+'</h1><p class="wk-range">'+esc(info.range)+'</p>'+stripHint+'</div>'
